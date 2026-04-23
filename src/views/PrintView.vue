@@ -30,6 +30,11 @@ function openHeaterPanel(heater: 'extruder' | 'heater_bed') {
 function handleAction(action: string) {
   if (action === 'fans') {
     isCoolingPanelOpen.value = true
+    return
+  }
+
+  if (action === 'home') {
+    void store.homeAllAxes()
   }
 }
 

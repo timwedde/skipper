@@ -367,6 +367,10 @@ export const usePrinterStore = defineStore('printer', () => {
     await runGcodeScript('TURN_OFF_HEATERS')
   }
 
+  async function homeAllAxes() {
+    await runGcodeScript('G28')
+  }
+
   async function setFanSpeed(fanName: string, speedPercent: number) {
     const clampedSpeed = Math.min(Math.max(Math.round(speedPercent), 0), 100)
     const normalizedSpeed = (clampedSpeed / 100).toFixed(2)
@@ -418,6 +422,7 @@ export const usePrinterStore = defineStore('printer', () => {
     setExtruderTemperature,
     setBedTemperature,
     turnOffHeaters,
+    homeAllAxes,
     setFanSpeed,
     getFanStatus,
   }

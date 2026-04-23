@@ -9,7 +9,7 @@ const emit = defineEmits<{
 
 const baseActions = [
   { title: 'Move', hint: 'Jog axes soon', accent: '#8c6cff' },
-  { title: 'Home', hint: 'Safe controls later', accent: '#ffd04d' },
+  { title: 'Home', hint: 'Home all axes', accent: '#ffd04d', available: true },
   { title: 'Extrude', hint: 'Load / unload', accent: '#54d9ff' },
   { title: 'Macros', hint: 'Custom actions', accent: '#5df3d2' },
   { title: 'Console', hint: 'Read-only next', accent: '#e38cff' },
@@ -18,12 +18,20 @@ const baseActions = [
 
 <template>
   <section class="grid">
-    <article v-for="action in baseActions" :key="action.title" class="action-card">
+    <component
+      :is="action.available ? 'button' : 'article'"
+      v-for="action in baseActions"
+      :key="action.title"
+      class="action-card"
+      :class="{ 'button-card': action.available }"
+      :type="action.available ? 'button' : undefined"
+      @click="action.available && emit('action', action.title.toLowerCase())"
+    >
       <span class="accent" :style="{ background: action.accent }"></span>
       <strong>{{ action.title }}</strong>
       <p>{{ action.hint }}</p>
-      <small>Coming soon</small>
-    </article>
+      <small>{{ action.available ? 'Available now' : 'Coming soon' }}</small>
+    </component>
 
     <button
       class="action-card button-card"
