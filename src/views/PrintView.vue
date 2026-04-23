@@ -76,7 +76,7 @@ function formatDuration(totalSeconds: number) {
 
         <TemperatureCard
           v-if="store.hasBed"
-          title="Heater Bed"
+          title="Heated Bed"
           color="#46a7ff"
           :current="store.status.heater_bed?.temperature"
           :target="store.status.heater_bed?.target"

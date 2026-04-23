@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+
 const props = defineProps<{
   title: string
   color: string
@@ -7,7 +9,7 @@ const props = defineProps<{
   history: Array<number | null> | undefined
 }>()
 
-const points = (() => {
+const points = computed(() => {
   const values = (props.history ?? []).filter((value): value is number => typeof value === 'number')
   if (values.length < 2) {
     return ''
@@ -24,7 +26,16 @@ const points = (() => {
       return `${x},${y}`
     })
     .join(' ')
-})()
+  })
+
+const pathData = computed(() => {
+  if (!points.value) {
+    return ''
+  }
+
+  const [firstPoint, ...rest] = points.value.split(' ')
+  return `M ${firstPoint} ${rest.map((point) => `L ${point}`).join(' ')}`
+})
 </script>
 
 <template>
@@ -40,7 +51,11 @@ const points = (() => {
     </div>
 
     <svg class="sparkline" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-      <polyline v-if="points" :points="points" fill="none" stroke="var(--accent)" stroke-width="3" />
+      <path
+        v-if="pathData"
+        :d="pathData"
+        class="sparkline-path"
+      />
     </svg>
   </section>
 </template>
@@ -93,5 +108,14 @@ const points = (() => {
   height: 4.2rem;
   margin-top: 0.85rem;
   opacity: 0.92;
+}
+
+.sparkline-path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
 }
 </style>

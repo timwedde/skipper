@@ -38,6 +38,8 @@ const subscribedObjects: Record<string, string[] | null> = {
   idle_timeout: ['state', 'printing_time'],
 }
 
+const GRAPH_HISTORY_POINTS = 120
+
 export const usePrinterStore = defineStore('printer', () => {
   const profile = ref(loadProfile())
   const isConnecting = ref(false)
@@ -187,7 +189,7 @@ export const usePrinterStore = defineStore('printer', () => {
     ;[printerInfo.value, objectNames.value, temperatureStore.value] = await Promise.all([
       client.getPrinterInfo(),
       client.listObjects(),
-      client.getTemperatureStore().catch(() => ({})),
+      client.getTemperatureStore().then(trimTemperatureStore).catch(() => ({})),
     ])
 
     const initial = await client.subscribeToObjects(subscribedObjects)
@@ -274,7 +276,7 @@ export const usePrinterStore = defineStore('printer', () => {
 
   function pushTemperaturePoint(key: string, value: number) {
     const existing = temperatureStore.value[key] ?? { temperatures: [] }
-    const history = [...(existing.temperatures ?? []), value].slice(-30)
+    const history = [...(existing.temperatures ?? []), value].slice(-GRAPH_HISTORY_POINTS)
     temperatureStore.value = {
       ...temperatureStore.value,
       [key]: {
@@ -359,6 +361,21 @@ function loadProfile() {
   } catch {
     return { ...defaultProfile }
   }
+}
+
+function trimTemperatureStore(store: MoonrakerTemperatureStore) {
+  return Object.fromEntries(
+    Object.entries(store).map(([key, value]) => [
+      key,
+      {
+        ...value,
+        temperatures: value.temperatures?.slice(-GRAPH_HISTORY_POINTS),
+        targets: value.targets?.slice(-GRAPH_HISTORY_POINTS),
+        powers: value.powers?.slice(-GRAPH_HISTORY_POINTS),
+        speeds: value.speeds?.slice(-GRAPH_HISTORY_POINTS),
+      },
+    ]),
+  ) as MoonrakerTemperatureStore
 }
 
 function saveProfile(profile: ConnectionProfile) {
