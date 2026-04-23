@@ -100,15 +100,15 @@ function markPosition(mark: number) {
 
           <div class="slider-shell">
             <input
-              class="speed-slider"
-              type="range"
-              min="0"
-              max="100"
-              step="1"
-              :disabled="store.commandBusy"
-              :value="getSliderSpeed(fan.name)"
-              @input="updateSliderSpeed(fan.name, Number(($event.target as HTMLInputElement).value))"
-              @change="commitSliderSpeed(fan.name)"
+            class="speed-slider"
+            type="range"
+            min="0"
+            max="100"
+            step="1"
+            :disabled="store.activeCommands.includes('fans')"
+            :value="getSliderSpeed(fan.name)"
+            @input="updateSliderSpeed(fan.name, Number(($event.target as HTMLInputElement).value))"
+            @change="commitSliderSpeed(fan.name)"
             />
           </div>
 
@@ -123,7 +123,7 @@ function markPosition(mark: number) {
               }"
               type="button"
               :style="{ left: markPosition(mark) }"
-              :disabled="store.commandBusy"
+              :disabled="store.activeCommands.includes('fans')"
               @click="setMarkedSpeed(fan.name, mark)"
             >
               <span class="tick"></span>

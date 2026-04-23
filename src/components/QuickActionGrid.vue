@@ -2,8 +2,10 @@
 defineProps<{
   hasFan: boolean
   commandBusy: boolean
-  activeCommand: string
+  activeCommands: string[]
+  recentCommand: string
   isFullyHomed: boolean
+  isZTiltComplete: boolean
 }>()
 
 const emit = defineEmits<{
@@ -18,9 +20,9 @@ const baseActions = [
 ]
 
 const machineActions = [
-  { title: 'Home', action: 'home' },
-  { title: 'Z-Tilt', action: 'z-tilt' },
-  { title: 'Motors Off', action: 'motors-off' },
+  { title: 'Home', action: 'home', requiresHomed: false },
+  { title: 'Z-Tilt', action: 'z-tilt', requiresHomed: true },
+  { title: 'Motors Off', action: 'motors-off', requiresHomed: false },
 ]
 </script>
 
@@ -35,11 +37,15 @@ const machineActions = [
           :key="action.action"
           class="machine-button"
           :class="{
-            active: activeCommand === action.action,
+            active: activeCommands.includes(action.action) || recentCommand === action.action,
             homed: action.action === 'home' && isFullyHomed,
+            leveled: action.action === 'z-tilt' && isZTiltComplete,
+            disabled:
+              !activeCommands.includes(action.action) &&
+              (commandBusy || (action.requiresHomed && !isFullyHomed)),
           }"
           type="button"
-          :disabled="commandBusy"
+          :disabled="commandBusy || (action.requiresHomed && !isFullyHomed)"
           @click="emit('action', action.action)"
         >
           {{ action.title }}
@@ -57,9 +63,9 @@ const machineActions = [
 
     <button
       class="action-card button-card"
-      :class="{ disabled: !hasFan, active: activeCommand === 'fans' }"
+      :class="{ disabled: !hasFan, active: activeCommands.includes('fans') || recentCommand === 'fans' }"
       type="button"
-      :disabled="!hasFan || commandBusy"
+      :disabled="!hasFan || activeCommands.includes('fans')"
       @click="emit('action', 'fans')"
     >
       <span class="accent" style="background: #52f7d1"></span>
@@ -118,22 +124,74 @@ const machineActions = [
 }
 
 .machine-button:disabled {
-  cursor: default;
+  cursor: not-allowed;
+}
+
+.machine-button.disabled {
+  opacity: 0.42;
+  border-color: rgba(112, 130, 168, 0.1);
+  background: rgba(255, 255, 255, 0.025);
+  color: #7b859f;
+  box-shadow: none;
+}
+
+.machine-button.disabled:hover {
+  border-color: rgba(112, 130, 168, 0.1);
 }
 
 .machine-button.active {
-  border-color: rgba(112, 130, 168, 0.42);
-  background: linear-gradient(180deg, rgba(27, 34, 54, 0.98), rgba(14, 18, 29, 0.98));
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 208, 77, 0.88);
+  background:
+    linear-gradient(
+      120deg,
+      rgba(255, 208, 77, 0.38),
+      rgba(255, 179, 71, 0.18),
+      rgba(255, 208, 77, 0.38)
+    ),
+    linear-gradient(180deg, rgba(27, 34, 54, 0.98), rgba(14, 18, 29, 0.98));
+  background-size: 220% 220%, 100% 100%;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 208, 77, 0.3),
+    0 0 0 1px rgba(255, 208, 77, 0.24),
+    0 0 24px rgba(255, 208, 77, 0.18);
+  animation: machine-action-running 1.4s linear infinite;
 }
 
 .machine-button.homed {
-  border-color: rgba(255, 208, 77, 0.65);
-  box-shadow: inset 0 0 0 1px rgba(255, 208, 77, 0.18);
+  border: 2px solid rgba(255, 208, 77, 0.95);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 208, 77, 0.3),
+    0 0 0 1px rgba(255, 208, 77, 0.22),
+    0 0 22px rgba(255, 208, 77, 0.14);
+}
+
+.machine-button.leveled {
+  border: 2px solid rgba(255, 208, 77, 0.95);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 208, 77, 0.3),
+    0 0 0 1px rgba(255, 208, 77, 0.22),
+    0 0 22px rgba(255, 208, 77, 0.14);
 }
 
 .machine-spacer {
   background: transparent;
+}
+
+@keyframes machine-action-running {
+  0% {
+    background-position: 0% 50%, 0 0;
+    filter: brightness(1);
+  }
+
+  50% {
+    background-position: 100% 50%, 0 0;
+    filter: brightness(1.08);
+  }
+
+  100% {
+    background-position: 200% 50%, 0 0;
+    filter: brightness(1);
+  }
 }
 
 .button-card {

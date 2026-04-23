@@ -124,8 +124,10 @@ function formatDuration(totalSeconds: number) {
       <QuickActionGrid
         :has-fan="store.hasFan"
         :command-busy="store.commandBusy"
-        :active-command="store.activeCommand"
+        :active-commands="store.activeCommands"
+        :recent-command="store.recentCommand"
         :is-fully-homed="store.isFullyHomed"
+        :is-z-tilt-complete="store.isZTiltComplete"
         @action="handleAction"
       />
 

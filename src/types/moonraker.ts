@@ -131,6 +131,9 @@ export interface PrinterObjectMap {
     speed?: number
     rpm?: number | null
   }
+  z_tilt?: {
+    applied?: boolean
+  }
   idle_timeout?: {
     state?: string
     printing_time?: number

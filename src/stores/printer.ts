@@ -46,13 +46,16 @@ export const usePrinterStore = defineStore('printer', () => {
   const temperatureSeries = ref<Record<string, TemperatureSample[]>>({})
   const latestEventTime = ref<number | null>(null)
   const latestEventReceivedAt = ref<number | null>(null)
-  const commandBusy = ref(false)
-  const activeCommand = ref('')
+  const activeCommands = ref<string[]>([])
+  const commandBusy = computed(() => activeCommands.value.length > 0)
+  const activeCommand = computed(() => activeCommands.value.at(-1) ?? '')
+  const recentCommand = ref('')
   const commandError = ref('')
 
   let client: MoonrakerClient | null = null
   let readyPollTimer: number | null = null
   let reconnectTimer: number | null = null
+  let recentCommandTimer: number | null = null
   let reconnectEnabled = true
   let activeFilename = ''
 
@@ -103,6 +106,7 @@ export const usePrinterStore = defineStore('printer', () => {
     const homedAxes = status.value.toolhead?.homed_axes ?? ''
     return homedAxes.includes('x') && homedAxes.includes('y') && homedAxes.includes('z')
   })
+  const isZTiltComplete = computed(() => status.value.z_tilt?.applied === true)
 
   async function connect(overrides?: ConnectionProfile) {
     const nextProfile = overrides ? { ...overrides } : { ...profile.value }
@@ -164,8 +168,8 @@ export const usePrinterStore = defineStore('printer', () => {
     latestEventTime.value = null
     latestEventReceivedAt.value = null
     activeFilename = ''
-    commandBusy.value = false
-    activeCommand.value = ''
+    activeCommands.value = []
+    clearRecentCommand()
     commandError.value = ''
     if (clearError) {
       connectionError.value = ''
@@ -341,15 +345,17 @@ export const usePrinterStore = defineStore('printer', () => {
   function clearTimers() {
     clearReadyPoll()
     clearReconnectTimer()
+    clearRecentCommand()
   }
 
-  async function runGcodeScript(script: string, action = '') {
+  async function runGcodeScript(script: string, action = '', lingerMs = 0) {
     if (!client) {
       throw new Error('Printer is not connected')
     }
 
-    commandBusy.value = true
-    activeCommand.value = action
+    if (action) {
+      activeCommands.value = [...activeCommands.value, action]
+    }
     commandError.value = ''
 
     try {
@@ -358,8 +364,18 @@ export const usePrinterStore = defineStore('printer', () => {
       commandError.value = error instanceof Error ? error.message : 'Command failed'
       throw error
     } finally {
-      commandBusy.value = false
-      activeCommand.value = ''
+      if (action) {
+        const index = activeCommands.value.lastIndexOf(action)
+        if (index !== -1) {
+          activeCommands.value = [
+            ...activeCommands.value.slice(0, index),
+            ...activeCommands.value.slice(index + 1),
+          ]
+        }
+      }
+      if (lingerMs > 0 && action) {
+        setRecentCommand(action, lingerMs)
+      }
     }
   }
 
@@ -384,7 +400,7 @@ export const usePrinterStore = defineStore('printer', () => {
   }
 
   async function disableMotors() {
-    await runGcodeScript('M84', 'motors-off')
+    await runGcodeScript('M84', 'motors-off', 600)
   }
 
   async function setFanSpeed(fanName: string, speedPercent: number) {
@@ -404,6 +420,23 @@ export const usePrinterStore = defineStore('printer', () => {
     return rawStatus as FanStatus
   }
 
+  function setRecentCommand(action: string, lingerMs: number) {
+    clearRecentCommand()
+    recentCommand.value = action
+    recentCommandTimer = window.setTimeout(() => {
+      recentCommand.value = ''
+      recentCommandTimer = null
+    }, lingerMs)
+  }
+
+  function clearRecentCommand() {
+    if (recentCommandTimer !== null) {
+      window.clearTimeout(recentCommandTimer)
+      recentCommandTimer = null
+    }
+    recentCommand.value = ''
+  }
+
   return {
     profile,
     isConnecting,
@@ -419,8 +452,10 @@ export const usePrinterStore = defineStore('printer', () => {
     temperatureSeries,
     latestEventTime,
     latestEventReceivedAt,
+    activeCommands,
     commandBusy,
     activeCommand,
+    recentCommand,
     commandError,
     printerName,
     connectionBadge,
@@ -434,6 +469,7 @@ export const usePrinterStore = defineStore('printer', () => {
     hasFan,
     controllableFans,
     isFullyHomed,
+    isZTiltComplete,
     connect,
     disconnect,
     refreshServerState,
@@ -458,6 +494,10 @@ function buildSubscribedObjects(objectNames: string[]) {
     extruder: ['temperature', 'target', 'power', 'can_extrude'],
     heater_bed: ['temperature', 'target', 'power'],
     idle_timeout: ['state', 'printing_time'],
+  }
+
+  if (objectNames.includes('z_tilt')) {
+    subscribedObjects.z_tilt = ['applied']
   }
 
   for (const fanName of getControllableFanNames(objectNames)) {
