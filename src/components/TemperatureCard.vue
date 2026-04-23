@@ -1,12 +1,16 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+
+import type { TemperatureSample } from '../types/moonraker'
 
 const props = defineProps<{
   title: string
   color: string
   current: number | undefined
   target: number | undefined
-  history: Array<number | null> | undefined
+  series: TemperatureSample[] | undefined
+  latestEventTime: number | null
+  latestEventReceivedAt: number | null
   interactive?: boolean
 }>()
 
@@ -14,24 +18,83 @@ const emit = defineEmits<{
   click: []
 }>()
 
+const heatingActive = computed(() => (props.target ?? 0) > 0)
+
+const WINDOW_SECONDS = 60
+const tick = ref(Date.now())
+let tickTimer: number | null = null
+
+onMounted(() => {
+  tickTimer = window.setInterval(() => {
+    tick.value = Date.now()
+  }, 250)
+})
+
+onBeforeUnmount(() => {
+  if (tickTimer !== null) {
+    window.clearInterval(tickTimer)
+  }
+})
+
+const renderTime = computed(() => {
+  tick.value
+
+  if (props.latestEventTime === null || props.latestEventReceivedAt === null) {
+    return null
+  }
+
+  return props.latestEventTime + (performance.now() - props.latestEventReceivedAt) / 1000
+})
+
+const visibleSeries = computed(() => {
+  const currentRenderTime = renderTime.value
+  const series = props.series ?? []
+
+  if (series.length === 0) {
+    return [] as TemperatureSample[]
+  }
+
+  if (currentRenderTime === null) {
+    return series
+  }
+
+  const cutoff = currentRenderTime - WINDOW_SECONDS
+  const filtered = series.filter((sample) => sample.time >= cutoff)
+  const lastSample = filtered.at(-1) ?? series.at(-1)
+
+  if (!lastSample) {
+    return filtered
+  }
+
+  if (lastSample.time < currentRenderTime) {
+    return [...filtered, { time: currentRenderTime, value: lastSample.value }]
+  }
+
+  return filtered
+})
+
 const points = computed(() => {
-  const values = (props.history ?? []).filter((value): value is number => typeof value === 'number')
-  if (values.length < 2) {
+  const samples = visibleSeries.value
+  const currentRenderTime = renderTime.value
+
+  if (samples.length < 2 || currentRenderTime === null) {
     return ''
   }
 
+  const values = samples.map((sample) => sample.value)
   const min = Math.min(...values)
   const max = Math.max(...values)
   const range = max - min || 1
+  const windowStart = currentRenderTime - WINDOW_SECONDS
 
-  return values
-    .map((value, index) => {
-      const x = (index / (values.length - 1)) * 100
-      const y = 100 - ((value - min) / range) * 72 - 12
+  return samples
+    .map((sample) => {
+      const x = ((sample.time - windowStart) / WINDOW_SECONDS) * 100
+      const y = 100 - ((sample.value - min) / range) * 72 - 12
       return `${x},${y}`
     })
     .join(' ')
-  })
+})
 
 const pathData = computed(() => {
   if (!points.value) {
@@ -43,7 +106,7 @@ const pathData = computed(() => {
 })
 
 const minMax = computed(() => {
-  const values = (props.history ?? []).filter((value): value is number => typeof value === 'number')
+  const values = visibleSeries.value.map((sample) => sample.value)
 
   if (values.length === 0) {
     const fallback = props.current ?? 0
@@ -70,7 +133,7 @@ const minMax = computed(() => {
   >
     <div class="card-header">
       <p>{{ title }}</p>
-      <span class="dot"></span>
+      <span class="dot" :class="{ active: heatingActive }"></span>
     </div>
 
     <div class="reading-row">
@@ -131,8 +194,16 @@ const minMax = computed(() => {
   width: 0.75rem;
   height: 0.75rem;
   border-radius: 50%;
+  background: #68738f;
+  box-shadow: 0 0 0 transparent;
+}
+
+.dot.active {
   background: var(--accent);
-  box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 70%, transparent);
+  box-shadow:
+    0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent),
+    0 0 18px color-mix(in srgb, var(--accent) 80%, transparent);
+  animation: pulse-dot 1.25s ease-out infinite;
 }
 
 .reading-row {
@@ -179,5 +250,31 @@ const minMax = computed(() => {
   stroke-linecap: round;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
+}
+
+@keyframes pulse-dot {
+  0% {
+    transform: scale(1);
+    opacity: 0.9;
+    box-shadow:
+      0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent),
+      0 0 12px color-mix(in srgb, var(--accent) 80%, transparent);
+  }
+
+  45% {
+    transform: scale(1.28);
+    opacity: 1;
+    box-shadow:
+      0 0 0 8px color-mix(in srgb, var(--accent) 10%, transparent),
+      0 0 24px color-mix(in srgb, var(--accent) 95%, transparent);
+  }
+
+  100% {
+    transform: scale(1);
+    opacity: 0.9;
+    box-shadow:
+      0 0 0 14px color-mix(in srgb, var(--accent) 0%, transparent),
+      0 0 14px color-mix(in srgb, var(--accent) 70%, transparent);
+  }
 }
 </style>

@@ -52,6 +52,11 @@ export interface MoonrakerTemperatureStore {
   }
 }
 
+export interface TemperatureSample {
+  time: number
+  value: number
+}
+
 export interface PrintMetadataThumbnail {
   width: number
   height: number

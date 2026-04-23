@@ -77,7 +77,9 @@ function formatDuration(totalSeconds: number) {
           color="#ff5d68"
           :current="store.status.extruder?.temperature"
           :target="store.status.extruder?.target"
-          :history="store.temperatureStore.extruder?.temperatures"
+          :series="store.temperatureSeries.extruder"
+          :latest-event-time="store.latestEventTime"
+          :latest-event-received-at="store.latestEventReceivedAt"
           interactive
           @click="openHeaterPanel('extruder')"
         />
@@ -88,7 +90,9 @@ function formatDuration(totalSeconds: number) {
           color="#46a7ff"
           :current="store.status.heater_bed?.temperature"
           :target="store.status.heater_bed?.target"
-          :history="store.temperatureStore.heater_bed?.temperatures"
+          :series="store.temperatureSeries.heater_bed"
+          :latest-event-time="store.latestEventTime"
+          :latest-event-received-at="store.latestEventReceivedAt"
           interactive
           @click="openHeaterPanel('heater_bed')"
         />

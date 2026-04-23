@@ -11,6 +11,7 @@ import type {
   PrinterInfo,
   PrinterObjectMap,
   ServerInfo,
+  TemperatureSample,
 } from '../types/moonraker'
 
 const STORAGE_KEY = 'skipper.connection-profile'
@@ -38,7 +39,7 @@ const subscribedObjects: Record<string, string[] | null> = {
   idle_timeout: ['state', 'printing_time'],
 }
 
-const GRAPH_HISTORY_POINTS = 120
+const GRAPH_WINDOW_SECONDS = 60
 
 export const usePrinterStore = defineStore('printer', () => {
   const profile = ref(loadProfile())
@@ -53,6 +54,9 @@ export const usePrinterStore = defineStore('printer', () => {
   const status = ref<PrinterObjectMap>({})
   const metadata = ref<PrintMetadata | null>(null)
   const temperatureStore = ref<MoonrakerTemperatureStore>({})
+  const temperatureSeries = ref<Record<string, TemperatureSample[]>>({})
+  const latestEventTime = ref<number | null>(null)
+  const latestEventReceivedAt = ref<number | null>(null)
   const commandBusy = ref(false)
   const commandError = ref('')
 
@@ -161,6 +165,9 @@ export const usePrinterStore = defineStore('printer', () => {
     status.value = {}
     metadata.value = null
     temperatureStore.value = {}
+    temperatureSeries.value = {}
+    latestEventTime.value = null
+    latestEventReceivedAt.value = null
     activeFilename = ''
     commandBusy.value = false
     commandError.value = ''
@@ -190,13 +197,18 @@ export const usePrinterStore = defineStore('printer', () => {
     }
 
     clearReadyPoll()
-    ;[printerInfo.value, objectNames.value, temperatureStore.value] = await Promise.all([
+    const [nextPrinterInfo, nextObjectNames, nextTemperatureStore] = await Promise.all([
       client.getPrinterInfo(),
       client.listObjects(),
       client.getTemperatureStore().then(trimTemperatureStore).catch(() => ({})),
     ])
+    printerInfo.value = nextPrinterInfo
+    objectNames.value = nextObjectNames
+    temperatureStore.value = nextTemperatureStore
 
     const initial = await client.subscribeToObjects(subscribedObjects)
+    updateEventClock(initial.eventtime)
+    temperatureSeries.value = buildSeededTemperatureSeries(nextTemperatureStore, initial.eventtime)
     mergeStatus(initial.status)
     await syncMetadata()
   }
@@ -225,7 +237,10 @@ export const usePrinterStore = defineStore('printer', () => {
   function handleNotification(message: NotificationMessage) {
     switch (message.method) {
       case 'notify_status_update': {
-        const [changes] = message.params ?? []
+        const [changes, eventtime] = message.params ?? []
+        if (typeof eventtime === 'number') {
+          updateEventClock(eventtime)
+        }
         if (changes && typeof changes === 'object') {
           mergeStatus(changes as PrinterObjectMap)
           void syncMetadata()
@@ -268,26 +283,33 @@ export const usePrinterStore = defineStore('printer', () => {
     status.value = nextStatus
 
     const extruderTemp = nextStatus.extruder?.temperature
-    if (typeof extruderTemp === 'number') {
-      pushTemperaturePoint('extruder', extruderTemp)
+    if (typeof extruderTemp === 'number' && latestEventTime.value !== null) {
+      pushTemperaturePoint('extruder', extruderTemp, latestEventTime.value)
     }
 
     const bedTemp = nextStatus.heater_bed?.temperature
-    if (typeof bedTemp === 'number') {
-      pushTemperaturePoint('heater_bed', bedTemp)
+    if (typeof bedTemp === 'number' && latestEventTime.value !== null) {
+      pushTemperaturePoint('heater_bed', bedTemp, latestEventTime.value)
     }
   }
 
-  function pushTemperaturePoint(key: string, value: number) {
-    const existing = temperatureStore.value[key] ?? { temperatures: [] }
-    const history = [...(existing.temperatures ?? []), value].slice(-GRAPH_HISTORY_POINTS)
-    temperatureStore.value = {
-      ...temperatureStore.value,
-      [key]: {
-        ...existing,
-        temperatures: history,
-      },
+  function pushTemperaturePoint(key: string, value: number, time: number) {
+    const existing = temperatureSeries.value[key] ?? []
+    const lastSample = existing.at(-1)
+    const nextSamples =
+      lastSample && Math.abs(lastSample.time - time) < 0.0001
+        ? [...existing.slice(0, -1), { time, value }]
+        : [...existing, { time, value }]
+
+    temperatureSeries.value = {
+      ...temperatureSeries.value,
+      [key]: trimTemperatureSamples(nextSamples, time),
     }
+  }
+
+  function updateEventClock(eventtime: number) {
+    latestEventTime.value = eventtime
+    latestEventReceivedAt.value = performance.now()
   }
 
   function startReadyPolling() {
@@ -367,6 +389,9 @@ export const usePrinterStore = defineStore('printer', () => {
     status,
     metadata,
     temperatureStore,
+    temperatureSeries,
+    latestEventTime,
+    latestEventReceivedAt,
     commandBusy,
     commandError,
     printerName,
@@ -408,13 +433,38 @@ function trimTemperatureStore(store: MoonrakerTemperatureStore) {
       key,
       {
         ...value,
-        temperatures: value.temperatures?.slice(-GRAPH_HISTORY_POINTS),
-        targets: value.targets?.slice(-GRAPH_HISTORY_POINTS),
-        powers: value.powers?.slice(-GRAPH_HISTORY_POINTS),
-        speeds: value.speeds?.slice(-GRAPH_HISTORY_POINTS),
+        temperatures: value.temperatures?.slice(-GRAPH_WINDOW_SECONDS),
+        targets: value.targets?.slice(-GRAPH_WINDOW_SECONDS),
+        powers: value.powers?.slice(-GRAPH_WINDOW_SECONDS),
+        speeds: value.speeds?.slice(-GRAPH_WINDOW_SECONDS),
       },
     ]),
   ) as MoonrakerTemperatureStore
+}
+
+function buildSeededTemperatureSeries(store: MoonrakerTemperatureStore, referenceTime: number) {
+  return Object.fromEntries(
+    Object.entries(store).map(([key, sensor]) => {
+      const values = sensor.temperatures ?? []
+      const samples = values.flatMap((value, index) => {
+        if (typeof value !== 'number') {
+          return []
+        }
+
+        return {
+          time: referenceTime - (values.length - 1 - index),
+          value,
+        }
+      })
+
+      return [key, trimTemperatureSamples(samples, referenceTime)]
+    }),
+  ) as Record<string, TemperatureSample[]>
+}
+
+function trimTemperatureSamples(samples: TemperatureSample[], referenceTime: number) {
+  const cutoff = referenceTime - GRAPH_WINDOW_SECONDS
+  return samples.filter((sample) => sample.time >= cutoff)
 }
 
 function saveProfile(profile: ConnectionProfile) {

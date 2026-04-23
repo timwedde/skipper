@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 
 import { usePrinterStore } from '../stores/printer'
 
@@ -15,7 +15,9 @@ const emit = defineEmits<{
 const store = usePrinterStore()
 
 const manualTarget = ref(0)
-const selectedPreset = ref<number | null>(null)
+const selectedValue = ref<string | number | null>(null)
+const customInputOpen = ref(false)
+const customInput = ref<HTMLInputElement | null>(null)
 
 const config = computed(() => {
   if (props.heater === 'heater_bed') {
@@ -47,10 +49,14 @@ watch(
     }
 
     manualTarget.value = config.value.target
-    selectedPreset.value =
-      config.value.target > 0 && config.value.presets.includes(config.value.target)
-        ? config.value.target
-        : null
+    customInputOpen.value = false
+
+    if (config.value.presets.includes(config.value.target)) {
+      selectedValue.value = config.value.target
+      return
+    }
+
+    selectedValue.value = config.value.target > 0 ? 'custom' : null
   },
 )
 
@@ -64,14 +70,39 @@ async function applyTarget(target: number) {
 }
 
 async function applyPreset(target: number) {
-  selectedPreset.value = target > 0 ? target : null
+  selectedValue.value = target
+  customInputOpen.value = false
   await applyTarget(target)
 }
 
 async function applyManualTarget() {
-  selectedPreset.value = null
+  const nextTarget = Math.max(Math.round(manualTarget.value), 0)
+  manualTarget.value = nextTarget
+  selectedValue.value = config.value.presets.includes(nextTarget) ? nextTarget : 'custom'
+  customInputOpen.value = false
   await applyTarget(manualTarget.value)
 }
+
+function openCustomInput() {
+  selectedValue.value = 'custom'
+  customInputOpen.value = true
+  if (manualTarget.value <= 0) {
+    manualTarget.value = config.value.target > 0 ? config.value.target : config.value.presets.at(1) ?? 0
+  }
+
+  void nextTick(() => {
+    customInput.value?.focus()
+    customInput.value?.select()
+  })
+}
+
+const customLabel = computed(() => {
+  if (selectedValue.value !== 'custom' || manualTarget.value <= 0) {
+    return 'Custom'
+  }
+
+  return `Custom (${Math.round(manualTarget.value)}°)`
+})
 </script>
 
 <template>
@@ -81,37 +112,49 @@ async function applyManualTarget() {
         <div>
           <p class="eyebrow">Heat</p>
           <h2>{{ config.title }}</h2>
+          <p class="panel-reading">{{ config.current }} / {{ config.target }}°C</p>
         </div>
         <button class="ghost-button" type="button" @click="emit('close')">Close</button>
       </header>
 
-      <article class="heater-card" :style="{ '--accent': config.accent }">
-        <div class="card-heading">
-          <strong>{{ config.title }}</strong>
-          <span>{{ config.current }} / {{ config.target }}°C</span>
-        </div>
+      <div class="preset-row" :style="{ '--accent': config.accent }">
+        <button
+          v-for="preset in config.presets"
+          :key="preset"
+          class="preset"
+          :class="{ selected: selectedValue === preset }"
+          type="button"
+          :disabled="store.commandBusy"
+          @click="applyPreset(preset)"
+        >
+          {{ preset }}°
+        </button>
 
-        <div class="preset-row">
-          <button
-            v-for="preset in config.presets"
-            :key="preset"
-            class="preset"
-            :class="{ selected: selectedPreset === preset }"
-            type="button"
-            :disabled="store.commandBusy"
-            @click="applyPreset(preset)"
-          >
-            {{ preset }}°
-          </button>
-        </div>
+        <button
+          class="preset"
+          :class="{ selected: selectedValue === 'custom', custom: true }"
+          type="button"
+          :disabled="store.commandBusy"
+          @click="openCustomInput"
+        >
+          {{ customLabel }}
+        </button>
+      </div>
 
-        <div class="manual-row">
-          <input v-model.number="manualTarget" type="number" min="0" :max="config.max" step="5" />
-          <button class="apply-button" type="button" :disabled="store.commandBusy" @click="applyManualTarget">
-            Apply
-          </button>
-        </div>
-      </article>
+      <div v-if="customInputOpen" class="manual-row">
+        <input
+          ref="customInput"
+          v-model.number="manualTarget"
+          type="number"
+          min="0"
+          :max="config.max"
+          step="5"
+          @keydown.enter.prevent="applyManualTarget"
+        />
+        <button class="apply-button" type="button" :disabled="store.commandBusy" @click="applyManualTarget">
+          Apply
+        </button>
+      </div>
 
       <p v-if="store.commandError" class="error-message">{{ store.commandError }}</p>
     </section>
@@ -130,7 +173,7 @@ async function applyManualTarget() {
 }
 
 .panel {
-  width: min(100%, 28rem);
+  width: min(100%, 44rem);
   margin: 0 auto;
   padding: 1.25rem;
   border: 1px solid rgba(122, 140, 180, 0.22);
@@ -161,6 +204,11 @@ h2 {
   font-size: 1.35rem;
 }
 
+.panel-reading {
+  margin: 0.35rem 0 0;
+  color: #a9b2cf;
+}
+
 .ghost-button,
 .preset,
 .apply-button,
@@ -176,33 +224,19 @@ h2 {
   background: rgba(255, 255, 255, 0.08);
 }
 
-.heater-card {
-  display: grid;
-  gap: 0.85rem;
-  margin-top: 1rem;
-  padding: 1rem;
-  border: 1px solid rgba(112, 130, 168, 0.16);
-  border-radius: 1.25rem;
-  background: rgba(14, 18, 29, 0.96);
-}
-
-.heater-card strong {
-  color: var(--accent);
-}
-
-.card-heading span {
-  color: #a9b2cf;
-}
-
 .preset-row {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.65rem;
+  margin-top: 1rem;
 }
 
 .preset {
+  min-width: 0;
   padding: 0.75rem 0.5rem;
   background: rgba(255, 255, 255, 0.08);
+  white-space: nowrap;
+  font-size: 0.95rem;
 }
 
 .preset.selected {
@@ -211,8 +245,13 @@ h2 {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 65%, transparent);
 }
 
+.preset.custom {
+  justify-self: stretch;
+}
+
 .manual-row input {
   width: 100%;
+  min-width: 0;
   padding: 0.85rem 0.95rem;
   border: 1px solid rgba(122, 140, 180, 0.16);
   border-radius: 0.95rem;
@@ -220,11 +259,16 @@ h2 {
   color: #f5f7ff;
 }
 
+.manual-row {
+  margin-top: 0.9rem;
+}
+
 .apply-button {
   padding: 0.85rem 1.15rem;
   background: linear-gradient(135deg, #ffb15e, #ff8b43);
   color: #1d0d00;
   font-weight: 700;
+  flex-shrink: 0;
 }
 
 .error-message {
