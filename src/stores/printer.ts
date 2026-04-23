@@ -47,6 +47,7 @@ export const usePrinterStore = defineStore('printer', () => {
   const latestEventTime = ref<number | null>(null)
   const latestEventReceivedAt = ref<number | null>(null)
   const commandBusy = ref(false)
+  const activeCommand = ref('')
   const commandError = ref('')
 
   let client: MoonrakerClient | null = null
@@ -98,6 +99,10 @@ export const usePrinterStore = defineStore('printer', () => {
   const hasBed = computed(() => objectNames.value.includes('heater_bed'))
   const controllableFans = computed(() => getControllableFanNames(objectNames.value))
   const hasFan = computed(() => controllableFans.value.length > 0)
+  const isFullyHomed = computed(() => {
+    const homedAxes = status.value.toolhead?.homed_axes ?? ''
+    return homedAxes.includes('x') && homedAxes.includes('y') && homedAxes.includes('z')
+  })
 
   async function connect(overrides?: ConnectionProfile) {
     const nextProfile = overrides ? { ...overrides } : { ...profile.value }
@@ -160,6 +165,7 @@ export const usePrinterStore = defineStore('printer', () => {
     latestEventReceivedAt.value = null
     activeFilename = ''
     commandBusy.value = false
+    activeCommand.value = ''
     commandError.value = ''
     if (clearError) {
       connectionError.value = ''
@@ -337,12 +343,13 @@ export const usePrinterStore = defineStore('printer', () => {
     clearReconnectTimer()
   }
 
-  async function runGcodeScript(script: string) {
+  async function runGcodeScript(script: string, action = '') {
     if (!client) {
       throw new Error('Printer is not connected')
     }
 
     commandBusy.value = true
+    activeCommand.value = action
     commandError.value = ''
 
     try {
@@ -352,30 +359,39 @@ export const usePrinterStore = defineStore('printer', () => {
       throw error
     } finally {
       commandBusy.value = false
+      activeCommand.value = ''
     }
   }
 
   async function setExtruderTemperature(target: number) {
-    await runGcodeScript(`SET_HEATER_TEMPERATURE HEATER=extruder TARGET=${Math.max(target, 0)}`)
+    await runGcodeScript(`SET_HEATER_TEMPERATURE HEATER=extruder TARGET=${Math.max(target, 0)}`, 'heat')
   }
 
   async function setBedTemperature(target: number) {
-    await runGcodeScript(`SET_HEATER_TEMPERATURE HEATER=heater_bed TARGET=${Math.max(target, 0)}`)
+    await runGcodeScript(`SET_HEATER_TEMPERATURE HEATER=heater_bed TARGET=${Math.max(target, 0)}`, 'heat')
   }
 
   async function turnOffHeaters() {
-    await runGcodeScript('TURN_OFF_HEATERS')
+    await runGcodeScript('TURN_OFF_HEATERS', 'heat')
   }
 
   async function homeAllAxes() {
-    await runGcodeScript('G28')
+    await runGcodeScript('G28', 'home')
+  }
+
+  async function zTiltAdjust() {
+    await runGcodeScript('Z_TILT_ADJUST', 'z-tilt')
+  }
+
+  async function disableMotors() {
+    await runGcodeScript('M84', 'motors-off')
   }
 
   async function setFanSpeed(fanName: string, speedPercent: number) {
     const clampedSpeed = Math.min(Math.max(Math.round(speedPercent), 0), 100)
     const normalizedSpeed = (clampedSpeed / 100).toFixed(2)
     const fanArgument = fanName === 'fan' ? '' : ` FAN=${fanName.replace('fan_generic ', '')}`
-    await runGcodeScript(`SET_FAN_SPEED${fanArgument} SPEED=${normalizedSpeed}`)
+    await runGcodeScript(`SET_FAN_SPEED${fanArgument} SPEED=${normalizedSpeed}`, 'fans')
   }
 
   function getFanStatus(fanName: string) {
@@ -404,6 +420,7 @@ export const usePrinterStore = defineStore('printer', () => {
     latestEventTime,
     latestEventReceivedAt,
     commandBusy,
+    activeCommand,
     commandError,
     printerName,
     connectionBadge,
@@ -416,6 +433,7 @@ export const usePrinterStore = defineStore('printer', () => {
     hasBed,
     hasFan,
     controllableFans,
+    isFullyHomed,
     connect,
     disconnect,
     refreshServerState,
@@ -423,6 +441,8 @@ export const usePrinterStore = defineStore('printer', () => {
     setBedTemperature,
     turnOffHeaters,
     homeAllAxes,
+    zTiltAdjust,
+    disableMotors,
     setFanSpeed,
     getFanStatus,
   }

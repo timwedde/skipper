@@ -35,6 +35,16 @@ function handleAction(action: string) {
 
   if (action === 'home') {
     void store.homeAllAxes()
+    return
+  }
+
+  if (action === 'z-tilt') {
+    void store.zTiltAdjust()
+    return
+  }
+
+  if (action === 'motors-off') {
+    void store.disableMotors()
   }
 }
 
@@ -111,7 +121,13 @@ function formatDuration(totalSeconds: number) {
         />
       </section>
 
-      <QuickActionGrid :has-fan="store.hasFan" @action="handleAction" />
+      <QuickActionGrid
+        :has-fan="store.hasFan"
+        :command-busy="store.commandBusy"
+        :active-command="store.activeCommand"
+        :is-fully-homed="store.isFullyHomed"
+        @action="handleAction"
+      />
 
       <ConnectionPanel :open="isConnectionPanelOpen" @close="isConnectionPanelOpen = false" />
       <HeatPanel :open="activeHeater !== null" :heater="activeHeater" @close="activeHeater = null" />
