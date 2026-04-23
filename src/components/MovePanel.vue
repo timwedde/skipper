@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 import { usePrinterStore } from '../stores/printer'
 
@@ -15,6 +15,9 @@ const store = usePrinterStore()
 
 const jogSteps = [0.1, 1, 10, 25, 50, 100]
 const selectedStep = ref(10)
+const activeJog = ref('')
+const recentJog = ref('')
+let recentJogTimer: number | null = null
 
 const position = computed(() => {
   const [x = 0, y = 0, z = 0] = store.status.toolhead?.position ?? []
@@ -40,9 +43,34 @@ function formatPosition(value: number) {
   return value.toFixed(1)
 }
 
-function jog(axis: 'X' | 'Y' | 'Z', direction: 1 | -1) {
-  void store.jogToolhead(axis, selectedStep.value * direction)
+async function jog(key: string, axis: 'X' | 'Y' | 'Z', direction: 1 | -1) {
+  clearRecentJog()
+  activeJog.value = key
+
+  try {
+    await store.jogToolhead(axis, selectedStep.value * direction)
+  } finally {
+    activeJog.value = ''
+    recentJog.value = key
+    recentJogTimer = window.setTimeout(() => {
+      recentJog.value = ''
+      recentJogTimer = null
+    }, 600)
+  }
 }
+
+function clearRecentJog() {
+  if (recentJogTimer !== null) {
+    window.clearTimeout(recentJogTimer)
+    recentJogTimer = null
+  }
+
+  recentJog.value = ''
+}
+
+onBeforeUnmount(() => {
+  clearRecentJog()
+})
 </script>
 
 <template>
@@ -80,11 +108,43 @@ function jog(axis: 'X' | 'Y' | 'Z', direction: 1 | -1) {
           </div>
 
           <div class="xy-pad">
-            <button class="jog-button front" type="button" :disabled="moveDisabled" @click="jog('Y', -1)">Front</button>
-            <button class="jog-button left" type="button" :disabled="moveDisabled" @click="jog('X', -1)">Left</button>
+            <button
+              class="jog-button front"
+              :class="{ active: activeJog === 'front' || recentJog === 'front' }"
+              type="button"
+              :disabled="moveDisabled"
+              @click="jog('front', 'Y', -1)"
+            >
+              Front
+            </button>
+            <button
+              class="jog-button left"
+              :class="{ active: activeJog === 'left' || recentJog === 'left' }"
+              type="button"
+              :disabled="moveDisabled"
+              @click="jog('left', 'X', -1)"
+            >
+              Left
+            </button>
             <div class="pad-center">XY</div>
-            <button class="jog-button right" type="button" :disabled="moveDisabled" @click="jog('X', 1)">Right</button>
-            <button class="jog-button back" type="button" :disabled="moveDisabled" @click="jog('Y', 1)">Back</button>
+            <button
+              class="jog-button right"
+              :class="{ active: activeJog === 'right' || recentJog === 'right' }"
+              type="button"
+              :disabled="moveDisabled"
+              @click="jog('right', 'X', 1)"
+            >
+              Right
+            </button>
+            <button
+              class="jog-button back"
+              :class="{ active: activeJog === 'back' || recentJog === 'back' }"
+              type="button"
+              :disabled="moveDisabled"
+              @click="jog('back', 'Y', 1)"
+            >
+              Back
+            </button>
           </div>
         </section>
 
@@ -94,8 +154,24 @@ function jog(axis: 'X' | 'Y' | 'Z', direction: 1 | -1) {
           </div>
 
           <div class="z-stack">
-            <button class="jog-button" type="button" :disabled="moveDisabled" @click="jog('Z', -1)">Up</button>
-            <button class="jog-button" type="button" :disabled="moveDisabled" @click="jog('Z', 1)">Down</button>
+            <button
+              class="jog-button"
+              :class="{ active: activeJog === 'up' || recentJog === 'up' }"
+              type="button"
+              :disabled="moveDisabled"
+              @click="jog('up', 'Z', -1)"
+            >
+              Up
+            </button>
+            <button
+              class="jog-button"
+              :class="{ active: activeJog === 'down' || recentJog === 'down' }"
+              type="button"
+              :disabled="moveDisabled"
+              @click="jog('down', 'Z', 1)"
+            >
+              Down
+            </button>
           </div>
         </section>
       </div>
@@ -280,6 +356,23 @@ h3 {
   box-shadow: inset 0 0 0 1px rgba(140, 108, 255, 0.3);
 }
 
+.jog-button.active {
+  background:
+    linear-gradient(
+      120deg,
+      rgba(140, 108, 255, 0.42),
+      rgba(114, 84, 233, 0.2),
+      rgba(140, 108, 255, 0.42)
+    ),
+    linear-gradient(180deg, rgba(43, 33, 79, 0.95), rgba(25, 20, 45, 0.98));
+  background-size: 220% 220%, 100% 100%;
+  box-shadow:
+    inset 0 0 0 1px rgba(140, 108, 255, 0.3),
+    0 0 0 1px rgba(140, 108, 255, 0.24),
+    0 0 24px rgba(140, 108, 255, 0.18);
+  animation: jog-button-running 1.2s linear infinite;
+}
+
 .jog-button:disabled,
 .step-button:disabled,
 .ghost-button:disabled {
@@ -305,6 +398,23 @@ h3 {
 
 .error-message {
   color: #ff8495;
+}
+
+@keyframes jog-button-running {
+  0% {
+    background-position: 0% 50%, 0 0;
+    filter: brightness(1);
+  }
+
+  50% {
+    background-position: 100% 50%, 0 0;
+    filter: brightness(1.08);
+  }
+
+  100% {
+    background-position: 200% 50%, 0 0;
+    filter: brightness(1);
+  }
 }
 
 @media (min-width: 720px) {
