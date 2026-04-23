@@ -77,12 +77,12 @@ const visibleSeries = computed(() => {
 
 const smoothedSeries = computed(() => smoothTemperatureSeries(visibleSeries.value))
 
-const points = computed(() => {
+const chartPoints = computed(() => {
   const samples = smoothedSeries.value
   const currentRenderTime = renderTime.value
 
   if (samples.length < 2 || currentRenderTime === null) {
-    return ''
+    return [] as Array<{ x: number; y: number }>
   }
 
   const values = samples.map((sample) => sample.value)
@@ -91,22 +91,41 @@ const points = computed(() => {
   const range = max - min || 1
   const windowStart = currentRenderTime - WINDOW_SECONDS
 
-  return samples
-    .map((sample) => {
-      const x = ((sample.time - windowStart) / WINDOW_SECONDS) * 100
-      const y = 100 - ((sample.value - min) / range) * 72 - 12
-      return `${x},${y}`
-    })
-    .join(' ')
+  return samples.map((sample) => ({
+    x: ((sample.time - windowStart) / WINDOW_SECONDS) * 100,
+    y: 100 - ((sample.value - min) / range) * 72 - 12,
+  }))
 })
 
 const pathData = computed(() => {
-  if (!points.value) {
+  if (chartPoints.value.length === 0) {
     return ''
   }
 
-  const [firstPoint, ...rest] = points.value.split(' ')
-  return `M ${firstPoint} ${rest.map((point) => `L ${point}`).join(' ')}`
+  const [firstPoint, ...rest] = chartPoints.value
+  return `M ${firstPoint.x},${firstPoint.y} ${rest.map((point) => `L ${point.x},${point.y}`).join(' ')}`
+})
+
+const areaPathData = computed(() => {
+  if (chartPoints.value.length === 0) {
+    return ''
+  }
+
+  const baselineY = 96
+  const [firstPoint, ...rest] = chartPoints.value
+  const lastPoint = chartPoints.value.at(-1)
+
+  if (!lastPoint) {
+    return ''
+  }
+
+  return [
+    `M ${firstPoint.x},${baselineY}`,
+    `L ${firstPoint.x},${firstPoint.y}`,
+    ...rest.map((point) => `L ${point.x},${point.y}`),
+    `L ${lastPoint.x},${baselineY}`,
+    'Z',
+  ].join(' ')
 })
 
 const minMax = computed(() => {
@@ -179,6 +198,16 @@ function smoothTemperatureSeries(series: TemperatureSample[]) {
       </div>
 
       <svg class="sparkline" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <path
+          v-if="areaPathData"
+          :d="areaPathData"
+          class="sparkline-glow"
+        />
+        <path
+          v-if="areaPathData"
+          :d="areaPathData"
+          class="sparkline-area"
+        />
         <path
           v-if="pathData"
           :d="pathData"
@@ -255,6 +284,7 @@ function smoothTemperatureSeries(series: TemperatureSample[]) {
   width: 100%;
   height: 4.2rem;
   opacity: 0.92;
+  overflow: visible;
 }
 
 .graph-row {
@@ -272,6 +302,19 @@ function smoothTemperatureSeries(series: TemperatureSample[]) {
   color: #7f8aac;
   font-size: 0.72rem;
   line-height: 1;
+}
+
+.sparkline-glow {
+  fill: var(--accent);
+  opacity: 0.14;
+  filter: blur(10px);
+  transform: translateY(0.4rem);
+  transform-origin: center;
+}
+
+.sparkline-area {
+  fill: color-mix(in srgb, var(--accent) 28%, transparent);
+  opacity: 0.42;
 }
 
 .sparkline-path {

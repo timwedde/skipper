@@ -5,6 +5,7 @@ import ConnectionPanel from '../components/ConnectionPanel.vue'
 import CoolingPanel from '../components/CoolingPanel.vue'
 import ExtrudePanel from '../components/ExtrudePanel.vue'
 import HeatPanel from '../components/HeatPanel.vue'
+import MobileHeatCard from '../components/MobileHeatCard.vue'
 import MovePanel from '../components/MovePanel.vue'
 import QuickActionGrid from '../components/QuickActionGrid.vue'
 import StatusHero from '../components/StatusHero.vue'
@@ -142,7 +143,36 @@ function formatDuration(totalSeconds: number) {
         :status-message="statusMessage"
       />
 
-      <section class="section-grid">
+      <section class="mobile-temperature-section">
+        <MobileHeatCard
+          v-if="store.hasBed"
+          :extruder-current="store.status.extruder?.temperature"
+          :extruder-target="store.status.extruder?.target"
+          :extruder-series="store.temperatureSeries.extruder"
+          :bed-current="store.status.heater_bed?.temperature"
+          :bed-target="store.status.heater_bed?.target"
+          :bed-series="store.temperatureSeries.heater_bed"
+          :latest-event-time="store.latestEventTime"
+          :latest-event-received-at="store.latestEventReceivedAt"
+          @select="openHeaterPanel"
+        />
+
+        <TemperatureCard
+          v-else
+          title="Extruder"
+          color="#ff5d68"
+          :current="store.status.extruder?.temperature"
+          :target="store.status.extruder?.target"
+          :series="store.temperatureSeries.extruder"
+          :latest-event-time="store.latestEventTime"
+          :latest-event-received-at="store.latestEventReceivedAt"
+          interactive
+          :disabled="store.motionCommandActive"
+          @click="openHeaterPanel('extruder')"
+        />
+      </section>
+
+      <section class="section-grid desktop-temperature-section">
         <TemperatureCard
           title="Extruder"
           color="#ff5d68"
@@ -291,9 +321,21 @@ function formatDuration(totalSeconds: number) {
   gap: 0.9rem;
 }
 
+.desktop-temperature-section {
+  display: none;
+}
+
 @media (min-width: 720px) {
   .mobile-only {
     display: none;
+  }
+
+  .mobile-temperature-section {
+    display: none;
+  }
+
+  .desktop-temperature-section {
+    display: grid;
   }
 
   .section-grid {
