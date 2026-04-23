@@ -8,6 +8,7 @@ import HeatPanel from '../components/HeatPanel.vue'
 import MobileHeatCard from '../components/MobileHeatCard.vue'
 import MovePanel from '../components/MovePanel.vue'
 import QuickActionGrid from '../components/QuickActionGrid.vue'
+import ShutdownPanel from '../components/ShutdownPanel.vue'
 import StatusHero from '../components/StatusHero.vue'
 import TemperatureCard from '../components/TemperatureCard.vue'
 import { usePrinterStore } from '../stores/printer'
@@ -18,6 +19,7 @@ const activeHeater = ref<'extruder' | 'heater_bed' | null>(null)
 const isCoolingPanelOpen = ref(false)
 const isExtrudePanelOpen = ref(false)
 const isMovePanelOpen = ref(false)
+const isShutdownPanelOpen = ref(false)
 const isFullscreen = ref(false)
 
 const etaLabel = computed(() => formatDuration(store.etaSeconds))
@@ -50,6 +52,11 @@ function handleAction(action: string) {
 
   if (action === 'extrude') {
     isExtrudePanelOpen.value = true
+    return
+  }
+
+  if (action === 'shutdown') {
+    isShutdownPanelOpen.value = true
     return
   }
 
@@ -221,6 +228,7 @@ function formatDuration(totalSeconds: number) {
       />
       <ExtrudePanel :open="isExtrudePanelOpen" @close="isExtrudePanelOpen = false" />
       <MovePanel :open="isMovePanelOpen" @close="isMovePanelOpen = false" />
+      <ShutdownPanel :open="isShutdownPanelOpen" @close="isShutdownPanelOpen = false" />
       <CoolingPanel :open="isCoolingPanelOpen" @close="isCoolingPanelOpen = false" />
     </template>
 

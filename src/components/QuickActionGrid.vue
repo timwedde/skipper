@@ -24,6 +24,7 @@ const machineActions = [
   { title: 'Home', action: 'home', requiresHomed: false },
   { title: 'Z-Tilt', action: 'z-tilt', requiresHomed: true },
   { title: 'Motors Off', action: 'motors-off', requiresHomed: false },
+  { title: 'Shutdown', action: 'shutdown', requiresHomed: false, danger: true },
 ]
 </script>
 
@@ -41,6 +42,7 @@ const machineActions = [
             active: activeCommands.includes(action.action) || recentCommand === action.action,
             homed: action.action === 'home' && isFullyHomed,
             leveled: action.action === 'z-tilt' && isZTiltComplete,
+            danger: action.danger,
             unavailable: action.requiresHomed && (!isFullyHomed || activeCommands.includes('home')),
           }"
           type="button"
@@ -49,7 +51,6 @@ const machineActions = [
         >
           {{ action.title }}
         </button>
-        <div class="machine-spacer"></div>
       </div>
     </article>
 
@@ -119,8 +120,7 @@ const machineActions = [
   margin-top: 0.15rem;
 }
 
-.machine-button,
-.machine-spacer {
+.machine-button {
   min-height: 3rem;
   border-radius: 1rem;
 }
@@ -136,6 +136,15 @@ const machineActions = [
 
 .machine-button:hover {
   border-color: rgba(112, 130, 168, 0.28);
+}
+
+.machine-button.danger {
+  border-color: rgba(255, 111, 125, 0.24);
+  background: rgba(101, 25, 35, 0.28);
+}
+
+.machine-button.danger:hover {
+  border-color: rgba(255, 111, 125, 0.42);
 }
 
 .machine-button:disabled {
@@ -186,10 +195,6 @@ const machineActions = [
     inset 0 0 0 1px rgba(255, 208, 77, 0.3),
     0 0 0 1px rgba(255, 208, 77, 0.22),
     0 0 22px rgba(255, 208, 77, 0.14);
-}
-
-.machine-spacer {
-  background: transparent;
 }
 
 @keyframes machine-action-running {

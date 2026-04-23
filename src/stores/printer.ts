@@ -458,6 +458,31 @@ export const usePrinterStore = defineStore('printer', () => {
     )
   }
 
+  async function shutdownMachine() {
+    if (!client) {
+      throw new Error('Printer is not connected')
+    }
+
+    activeCommands.value = [...activeCommands.value, 'shutdown']
+    commandError.value = ''
+
+    try {
+      await client.shutdownMachine()
+    } catch (error) {
+      commandError.value = error instanceof Error ? error.message : 'Shutdown failed'
+      throw error
+    } finally {
+      const index = activeCommands.value.lastIndexOf('shutdown')
+      if (index !== -1) {
+        activeCommands.value = [
+          ...activeCommands.value.slice(0, index),
+          ...activeCommands.value.slice(index + 1),
+        ]
+      }
+      setRecentCommand('shutdown', 1200)
+    }
+  }
+
   function clampJogDistance(axis: 'X' | 'Y' | 'Z', distance: number) {
     const axisIndex = getAxisIndex(axis)
     const toolhead = status.value.toolhead
@@ -583,6 +608,7 @@ export const usePrinterStore = defineStore('printer', () => {
     disableMotors,
     jogToolhead,
     extrudeFilament,
+    shutdownMachine,
     setFanSpeed,
     getFanStatus,
   }

@@ -146,6 +146,10 @@ export class MoonrakerClient {
     return this.httpPost<string>('/printer/gcode/script', { script })
   }
 
+  async shutdownMachine() {
+    return this.httpPost<string>('/machine/shutdown', {})
+  }
+
   disconnect() {
     this.socket?.close()
     this.socket = null
