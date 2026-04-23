@@ -10,6 +10,7 @@ import type { ConnectionProfile, PrinterObjectMap } from "../types/moonraker";
 const router = useRouter();
 const store = usePrinterStore();
 const isConnectionPanelOpen = ref(false);
+const isFullscreen = ref(false);
 const overviewState = ref<Record<string, PrinterOverviewState>>({});
 let refreshTimer: number | null = null;
 
@@ -63,6 +64,7 @@ onMounted(() => {
   refreshTimer = window.setInterval(() => {
     void refreshOverviewStates();
   }, 15000);
+  document.addEventListener("fullscreenchange", syncFullscreenState);
 });
 
 onBeforeUnmount(() => {
@@ -70,7 +72,25 @@ onBeforeUnmount(() => {
     window.clearInterval(refreshTimer);
     refreshTimer = null;
   }
+  document.removeEventListener("fullscreenchange", syncFullscreenState);
 });
+
+async function toggleFullscreen() {
+  if (!document.fullscreenEnabled) {
+    return;
+  }
+
+  if (document.fullscreenElement) {
+    await document.exitFullscreen();
+    return;
+  }
+
+  await document.documentElement.requestFullscreen();
+}
+
+function syncFullscreenState() {
+  isFullscreen.value = document.fullscreenElement !== null;
+}
 
 function openPrinter(printerId: string) {
   void router.push(`/printer/${printerId}/print`);
@@ -238,6 +258,25 @@ type PrinterOverviewState = {
       </div>
 
       <button
+        class="topbar-button mobile-only"
+        type="button"
+        @click="toggleFullscreen"
+      >
+        <svg v-if="isFullscreen" class="topbar-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <polyline points="4 14 10 14 10 20" />
+          <polyline points="20 10 14 10 14 4" />
+          <line x1="14" y1="10" x2="21" y2="3" />
+          <line x1="3" y1="21" x2="10" y2="14" />
+        </svg>
+        <svg v-else class="topbar-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <polyline points="15 3 21 3 21 9" />
+          <polyline points="9 21 3 21 3 15" />
+          <line x1="14" y1="10" x2="21" y2="3" />
+          <line x1="3" y1="21" x2="10" y2="14" />
+        </svg>
+      </button>
+
+      <button
         class="topbar-button"
         type="button"
         @click="isConnectionPanelOpen = true"
@@ -362,7 +401,6 @@ type PrinterOverviewState = {
 .printers-view {
   display: grid;
   gap: 1rem;
-  min-height: 100vh;
   align-content: start;
 }
 
@@ -659,6 +697,22 @@ h1 {
   .topbar-icon-shell {
     display: none;
   }
+}
+
+@media (min-width: 720px) {
+  .mobile-only {
+    display: none;
+  }
+}
+
+.topbar-icon {
+  width: 1.2rem;
+  height: 1.2rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 @media (min-width: 960px) {

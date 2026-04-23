@@ -127,7 +127,11 @@ function formatDuration(totalSeconds: number) {
   <div class="print-view">
     <template v-if="store.isConnected || store.isConnecting">
       <header class="topbar">
-        <button class="topbar-button" type="button" @click="openPrinterList">≡</button>
+        <button class="topbar-button" type="button" @click="openPrinterList">
+          <svg class="topbar-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6" />
+          </svg>
+        </button>
 
         <div class="printer-summary">
           <p class="topbar-label">Printer</p>
