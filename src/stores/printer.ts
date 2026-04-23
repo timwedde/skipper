@@ -414,11 +414,73 @@ export const usePrinterStore = defineStore('printer', () => {
     }
 
     const feedrate = axis === 'Z' ? 900 : 6000
-    await runGcodeScript(
-      `SAVE_GCODE_STATE NAME=SKIPPER_MOVE\nG91\nG0 ${axis}${normalizedDistance} F${feedrate}\nRESTORE_GCODE_STATE NAME=SKIPPER_MOVE`,
-      'move',
-      350,
-    )
+    const clampedDistance = clampJogDistance(axis, normalizedDistance)
+
+    if (clampedDistance === 0) {
+      return
+    }
+
+    try {
+      await runGcodeScript(buildJogScript(axis, clampedDistance, feedrate), 'move', 350)
+    } catch (error) {
+      if (!isMoveOutOfRangeError(error)) {
+        throw error
+      }
+
+      const retryDistance = getRetryJogDistance(axis, clampedDistance, error)
+
+      if (retryDistance === 0 || retryDistance === clampedDistance) {
+        throw error
+      }
+
+      await runGcodeScript(buildJogScript(axis, retryDistance, feedrate), 'move', 350)
+    }
+  }
+
+  function clampJogDistance(axis: 'X' | 'Y' | 'Z', distance: number) {
+    const axisIndex = getAxisIndex(axis)
+    const toolhead = status.value.toolhead
+    const minimum = toolhead?.axis_minimum?.[axisIndex]
+    const maximum = toolhead?.axis_maximum?.[axisIndex]
+    const position = toolhead?.position?.[axisIndex]
+
+    return clampJogDistanceWithBounds(distance, position, minimum, maximum)
+  }
+
+  function getRetryJogDistance(axis: 'X' | 'Y' | 'Z', attemptedDistance: number, error: unknown) {
+    const axisIndex = getAxisIndex(axis)
+    const toolhead = status.value.toolhead
+    const minimum = toolhead?.axis_minimum?.[axisIndex]
+    const maximum = toolhead?.axis_maximum?.[axisIndex]
+    const outOfRangePosition = parseOutOfRangeAxisPosition(error, axisIndex)
+
+    if (typeof outOfRangePosition !== 'number') {
+      return clampJogDistance(axis, attemptedDistance)
+    }
+
+    const actualPosition = outOfRangePosition - attemptedDistance
+    return clampJogDistanceWithBounds(attemptedDistance, actualPosition, minimum, maximum)
+  }
+
+  function clampJogDistanceWithBounds(
+    distance: number,
+    position: number | undefined,
+    minimum: number | undefined,
+    maximum: number | undefined,
+  ) {
+    if (
+      typeof position !== 'number'
+      || typeof minimum !== 'number'
+      || typeof maximum !== 'number'
+    ) {
+      return distance
+    }
+
+    if (distance > 0) {
+      return Number(Math.min(distance, Math.max(maximum - position, 0)).toFixed(3))
+    }
+
+    return Number(Math.max(distance, Math.min(minimum - position, 0)).toFixed(3))
   }
 
   async function setFanSpeed(fanName: string, speedPercent: number) {
@@ -510,7 +572,7 @@ function buildSubscribedObjects(objectNames: string[]) {
     print_stats: null,
     virtual_sdcard: null,
     display_status: null,
-    toolhead: ['position', 'homed_axes', 'extruder'],
+    toolhead: ['position', 'axis_minimum', 'axis_maximum', 'homed_axes', 'extruder'],
     extruder: ['temperature', 'target', 'power', 'can_extrude'],
     heater_bed: ['temperature', 'target', 'power'],
     idle_timeout: ['state', 'printing_time'],
@@ -543,6 +605,41 @@ function loadProfile() {
   } catch {
     return { ...defaultProfile }
   }
+}
+
+function buildJogScript(axis: 'X' | 'Y' | 'Z', distance: number, feedrate: number) {
+  return `SAVE_GCODE_STATE NAME=SKIPPER_MOVE\nG91\nG0 ${axis}${distance} F${feedrate}\nRESTORE_GCODE_STATE NAME=SKIPPER_MOVE`
+}
+
+function isMoveOutOfRangeError(error: unknown) {
+  return error instanceof Error && error.message.includes('Move out of range:')
+}
+
+function parseOutOfRangeAxisPosition(error: unknown, axisIndex: number) {
+  if (!(error instanceof Error)) {
+    return null
+  }
+
+  const match = error.message.match(/Move out of range:\s*(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)/)
+
+  if (!match) {
+    return null
+  }
+
+  const value = Number(match[axisIndex + 1])
+  return Number.isFinite(value) ? value : null
+}
+
+function getAxisIndex(axis: 'X' | 'Y' | 'Z') {
+  if (axis === 'X') {
+    return 0
+  }
+
+  if (axis === 'Y') {
+    return 1
+  }
+
+  return 2
 }
 
 function trimTemperatureStore(store: MoonrakerTemperatureStore) {

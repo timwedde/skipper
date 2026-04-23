@@ -113,6 +113,8 @@ export interface PrinterObjectMap {
   }
   toolhead?: {
     position?: [number, number, number, number]
+    axis_minimum?: [number, number, number, number]
+    axis_maximum?: [number, number, number, number]
     homed_axes?: string
     extruder?: string
   }

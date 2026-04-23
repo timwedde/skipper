@@ -13,8 +13,8 @@ const emit = defineEmits<{
 
 const store = usePrinterStore()
 
-const jogSteps = [0.1, 1, 10, 100]
-const selectedStep = ref(1)
+const jogSteps = [0.1, 1, 10, 25, 50, 100]
+const selectedStep = ref(10)
 
 const position = computed(() => {
   const [x = 0, y = 0, z = 0] = store.status.toolhead?.position ?? []
@@ -25,14 +25,12 @@ watch(
   () => props.open,
   (open) => {
     if (!open) {
-      selectedStep.value = 1
+      selectedStep.value = 10
     }
   },
 )
 
-const moveDisabled = computed(
-  () => !store.isFullyHomed || store.commandBusy || store.motionCommandActive,
-)
+const moveDisabled = computed(() => !store.isFullyHomed || store.motionCommandActive)
 
 function formatStep(step: number) {
   return Number.isInteger(step) ? `${step}` : step.toFixed(1)
@@ -68,7 +66,7 @@ function jog(axis: 'X' | 'Y' | 'Z', direction: 1 | -1) {
           class="step-button"
           :class="{ selected: selectedStep === step }"
           type="button"
-          :disabled="store.commandBusy || store.motionCommandActive"
+          :disabled="store.motionCommandActive"
           @click="selectedStep = step"
         >
           {{ formatStep(step) }} mm
@@ -82,11 +80,11 @@ function jog(axis: 'X' | 'Y' | 'Z', direction: 1 | -1) {
           </div>
 
           <div class="xy-pad">
-            <button class="jog-button front" type="button" :disabled="moveDisabled" @click="jog('Y', 1)">Front</button>
+            <button class="jog-button front" type="button" :disabled="moveDisabled" @click="jog('Y', -1)">Front</button>
             <button class="jog-button left" type="button" :disabled="moveDisabled" @click="jog('X', -1)">Left</button>
             <div class="pad-center">XY</div>
             <button class="jog-button right" type="button" :disabled="moveDisabled" @click="jog('X', 1)">Right</button>
-            <button class="jog-button back" type="button" :disabled="moveDisabled" @click="jog('Y', -1)">Back</button>
+            <button class="jog-button back" type="button" :disabled="moveDisabled" @click="jog('Y', 1)">Back</button>
           </div>
         </section>
 
@@ -96,8 +94,8 @@ function jog(axis: 'X' | 'Y' | 'Z', direction: 1 | -1) {
           </div>
 
           <div class="z-stack">
-            <button class="jog-button" type="button" :disabled="moveDisabled" @click="jog('Z', 1)">Up</button>
-            <button class="jog-button" type="button" :disabled="moveDisabled" @click="jog('Z', -1)">Down</button>
+            <button class="jog-button" type="button" :disabled="moveDisabled" @click="jog('Z', -1)">Up</button>
+            <button class="jog-button" type="button" :disabled="moveDisabled" @click="jog('Z', 1)">Down</button>
           </div>
         </section>
       </div>
