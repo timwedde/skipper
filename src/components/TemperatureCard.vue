@@ -21,13 +21,15 @@ const emit = defineEmits<{
 const heatingActive = computed(() => (props.target ?? 0) > 0)
 
 const WINDOW_SECONDS = 300
+const GRAPH_UPDATE_INTERVAL_MS = 500
+const SMOOTHING_RADIUS = 5
 const tick = ref(Date.now())
 let tickTimer: number | null = null
 
 onMounted(() => {
   tickTimer = window.setInterval(() => {
     tick.value = Date.now()
-  }, 250)
+  }, GRAPH_UPDATE_INTERVAL_MS)
 })
 
 onBeforeUnmount(() => {
@@ -73,8 +75,10 @@ const visibleSeries = computed(() => {
   return filtered
 })
 
+const smoothedSeries = computed(() => smoothTemperatureSeries(visibleSeries.value))
+
 const points = computed(() => {
-  const samples = visibleSeries.value
+  const samples = smoothedSeries.value
   const currentRenderTime = renderTime.value
 
   if (samples.length < 2 || currentRenderTime === null) {
@@ -106,7 +110,7 @@ const pathData = computed(() => {
 })
 
 const minMax = computed(() => {
-  const values = visibleSeries.value.map((sample) => sample.value)
+  const values = smoothedSeries.value.map((sample) => sample.value)
 
   if (values.length === 0) {
     const fallback = props.current ?? 0
@@ -121,6 +125,33 @@ const minMax = computed(() => {
     max: Math.max(...values),
   }
 })
+
+function smoothTemperatureSeries(series: TemperatureSample[]) {
+  if (series.length < 3) {
+    return series
+  }
+
+  return series.map((sample, index) => {
+    let total = 0
+    let count = 0
+
+    for (let offset = -SMOOTHING_RADIUS; offset <= SMOOTHING_RADIUS; offset += 1) {
+      const neighbor = series[index + offset]
+
+      if (!neighbor) {
+        continue
+      }
+
+      total += neighbor.value
+      count += 1
+    }
+
+    return {
+      ...sample,
+      value: total / count,
+    }
+  })
+}
 </script>
 
 <template>
@@ -137,7 +168,7 @@ const minMax = computed(() => {
     </div>
 
     <div class="reading-row">
-      <strong>{{ current !== undefined ? `${Math.round(current)}°C` : '—' }}</strong>
+      <strong>{{ current !== undefined ? `${current.toFixed(1)}°C` : '—' }}</strong>
       <span>/ {{ target !== undefined ? `${Math.round(target)}°C` : '—' }}</span>
     </div>
 
