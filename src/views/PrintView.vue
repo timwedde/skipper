@@ -132,7 +132,18 @@ function formatDuration(totalSeconds: number) {
 
         <div class="topbar-actions">
           <button class="topbar-button mobile-only" type="button" @click="toggleFullscreen">
-            {{ isFullscreen ? '⤡' : '⤢' }}
+            <svg v-if="isFullscreen" class="topbar-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <polyline points="4 14 10 14 10 20" />
+              <polyline points="20 10 14 10 14 4" />
+              <line x1="14" y1="10" x2="21" y2="3" />
+              <line x1="3" y1="21" x2="10" y2="14" />
+            </svg>
+            <svg v-else class="topbar-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <polyline points="15 3 21 3 21 9" />
+              <polyline points="9 21 3 21 3 15" />
+              <line x1="14" y1="10" x2="21" y2="3" />
+              <line x1="3" y1="21" x2="10" y2="14" />
+            </svg>
           </button>
           <span class="status-pill" :class="store.connectionBadge.tone">
             {{ store.connectionBadge.label }}
@@ -268,6 +279,19 @@ function formatDuration(totalSeconds: number) {
   height: 2.8rem;
   border-radius: 999px;
   font-size: 1.2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.topbar-icon {
+  width: 1.2rem;
+  height: 1.2rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .printer-summary {

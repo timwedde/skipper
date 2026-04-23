@@ -16,8 +16,10 @@ const emit = defineEmits<{
 const baseActions = [
   { title: 'Move', action: 'move', hint: 'Jog axes', accent: '#8c6cff', available: true, requiresHomed: true },
   { title: 'Extrude', action: 'extrude', hint: 'Load / unload', accent: '#54d9ff', available: true },
+]
+
+const trailingActions = [
   { title: 'Macros', action: '', hint: 'Custom actions', accent: '#5df3d2', available: false },
-  { title: 'Console', action: '', hint: 'Read-only next', accent: '#e38cff', available: false },
 ]
 
 const machineActions = [
@@ -88,6 +90,21 @@ const machineActions = [
       <strong>Fans</strong>
       <p>Cooling and chamber</p>
     </button>
+
+    <component
+      :is="action.available ? 'button' : 'article'"
+      v-for="action in trailingActions"
+      :key="action.title"
+      class="action-card"
+      :class="{ 'button-card': action.available }"
+      :type="action.available ? 'button' : undefined"
+      @click="action.available && emit('action', action.action)"
+    >
+      <span class="accent" :style="{ background: action.accent }"></span>
+      <strong>{{ action.title }}</strong>
+      <p>{{ action.hint }}</p>
+      <small v-if="!action.available">Coming soon</small>
+    </component>
   </section>
 </template>
 
