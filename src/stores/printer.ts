@@ -28,7 +28,7 @@ const defaultProfile: ConnectionProfile = {
   apiKey: '',
 }
 
-const GRAPH_WINDOW_SECONDS = 60
+const GRAPH_WINDOW_SECONDS = 300
 
 export const usePrinterStore = defineStore('printer', () => {
   const profile = ref(loadProfile())

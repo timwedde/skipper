@@ -20,7 +20,7 @@ const emit = defineEmits<{
 
 const heatingActive = computed(() => (props.target ?? 0) > 0)
 
-const WINDOW_SECONDS = 60
+const WINDOW_SECONDS = 300
 const tick = ref(Date.now())
 let tickTimer: number | null = null
 
