@@ -11,11 +11,13 @@ import type {
   PrintMetadata,
   PrinterInfo,
   PrinterObjectMap,
+  RegisteredPrinter,
   ServerInfo,
   TemperatureSample,
 } from '../types/moonraker'
 
-const STORAGE_KEY = 'skipper.connection-profile'
+const STORAGE_KEY = 'skipper.printers'
+const LEGACY_STORAGE_KEY = 'skipper.connection-profile'
 const JOG_BOUNDARY_EPSILON = 0.001
 
 const defaultProfile: ConnectionProfile = {
@@ -32,7 +34,10 @@ const defaultProfile: ConnectionProfile = {
 const GRAPH_WINDOW_SECONDS = 300
 
 export const usePrinterStore = defineStore('printer', () => {
-  const profile = ref(loadProfile())
+  const registry = loadPrinterRegistry()
+  const printers = ref<RegisteredPrinter[]>(registry.printers)
+  const activePrinterId = ref<string | null>(registry.activePrinterId)
+  const profile = ref(getProfileForPrinter(printers.value, activePrinterId.value) ?? { ...defaultProfile })
   const isConnecting = ref(false)
   const isConnected = ref(false)
   const reconnectAttempt = ref(0)
@@ -118,7 +123,9 @@ export const usePrinterStore = defineStore('printer', () => {
     disconnect(false)
     reconnectEnabled = true
     profile.value = nextProfile
-    saveProfile(nextProfile)
+    if (activePrinterId.value) {
+      savePrinter(nextProfile, activePrinterId.value)
+    }
     isConnecting.value = true
     connectionError.value = ''
     reconnectAttempt.value = 0
@@ -178,6 +185,72 @@ export const usePrinterStore = defineStore('printer', () => {
     if (clearError) {
       connectionError.value = ''
     }
+  }
+
+  function getPrinter(printerId: string | null) {
+    if (!printerId) {
+      return null
+    }
+
+    return printers.value.find((printer) => printer.id === printerId) ?? null
+  }
+
+  function getPrinterProfile(printerId: string | null) {
+    return getPrinter(printerId)?.profile ?? null
+  }
+
+  function savePrinter(nextProfile: ConnectionProfile, printerId: string | null = activePrinterId.value) {
+    const sanitizedProfile = sanitizeProfile(nextProfile)
+
+    if (printerId) {
+      const nextPrinters = printers.value.map((printer) =>
+        printer.id === printerId
+          ? { ...printer, profile: { ...sanitizedProfile } }
+          : printer,
+      )
+
+      printers.value = nextPrinters
+
+      if (activePrinterId.value === printerId) {
+        profile.value = { ...sanitizedProfile }
+      }
+
+      persistPrinterRegistry(printers.value, activePrinterId.value)
+      return printerId
+    }
+
+    const nextPrinterId = createPrinterId()
+    printers.value = [...printers.value, { id: nextPrinterId, profile: { ...sanitizedProfile } }]
+    activePrinterId.value = nextPrinterId
+    profile.value = { ...sanitizedProfile }
+    persistPrinterRegistry(printers.value, activePrinterId.value)
+    return nextPrinterId
+  }
+
+  async function activatePrinter(printerId: string, autoConnect = true) {
+    const nextPrinter = getPrinter(printerId)
+
+    if (!nextPrinter) {
+      return false
+    }
+
+    if (activePrinterId.value !== printerId) {
+      disconnect(false)
+    }
+
+    activePrinterId.value = printerId
+    profile.value = { ...nextPrinter.profile }
+    persistPrinterRegistry(printers.value, activePrinterId.value)
+
+    if (autoConnect && profile.value.host && !isConnected.value && !isConnecting.value) {
+      try {
+        await connect()
+      } catch {
+        return true
+      }
+    }
+
+    return true
   }
 
   async function refreshServerState() {
@@ -565,6 +638,8 @@ export const usePrinterStore = defineStore('printer', () => {
 
   return {
     profile,
+    printers,
+    activePrinterId,
     isConnecting,
     isConnected,
     connectionError,
@@ -599,6 +674,9 @@ export const usePrinterStore = defineStore('printer', () => {
     isZTiltComplete,
     connect,
     disconnect,
+    getPrinterProfile,
+    savePrinter,
+    activatePrinter,
     refreshServerState,
     setExtruderTemperature,
     setBedTemperature,
@@ -641,18 +719,95 @@ function getControllableFanNames(objectNames: string[]) {
   return objectNames.filter((objectName) => objectName === 'fan' || objectName.startsWith('fan_generic '))
 }
 
-function loadProfile() {
+function loadPrinterRegistry() {
   const rawValue = window.localStorage.getItem(STORAGE_KEY)
 
-  if (!rawValue) {
-    return { ...defaultProfile }
+  if (rawValue) {
+    try {
+      const parsed = JSON.parse(rawValue) as {
+        printers?: RegisteredPrinter[]
+        activePrinterId?: string | null
+      }
+      const printers = (parsed.printers ?? [])
+        .filter((printer) => printer && typeof printer.id === 'string' && printer.profile)
+        .map((printer) => ({
+          id: printer.id,
+          profile: sanitizeProfile(printer.profile),
+        }))
+      const activePrinterId =
+        typeof parsed.activePrinterId === 'string' && printers.some((printer) => printer.id === parsed.activePrinterId)
+          ? parsed.activePrinterId
+          : printers[0]?.id ?? null
+
+      return { printers, activePrinterId }
+    } catch {
+      return { printers: [], activePrinterId: null }
+    }
+  }
+
+  const legacyRawValue = window.localStorage.getItem(LEGACY_STORAGE_KEY)
+
+  if (!legacyRawValue) {
+    return { printers: [], activePrinterId: null }
   }
 
   try {
-    return { ...defaultProfile, ...(JSON.parse(rawValue) as Partial<ConnectionProfile>) }
+    const legacyProfile = sanitizeProfile(JSON.parse(legacyRawValue) as Partial<ConnectionProfile>)
+    const hasLegacyHost = legacyProfile.host.trim().length > 0
+
+    if (!hasLegacyHost) {
+      return { printers: [], activePrinterId: null }
+    }
+
+    const migratedPrinterId = createPrinterId()
+    const printers = [{ id: migratedPrinterId, profile: legacyProfile }]
+    persistPrinterRegistry(printers, migratedPrinterId)
+    window.localStorage.removeItem(LEGACY_STORAGE_KEY)
+    return { printers, activePrinterId: migratedPrinterId }
   } catch {
-    return { ...defaultProfile }
+    return { printers: [], activePrinterId: null }
   }
+}
+
+function persistPrinterRegistry(printers: RegisteredPrinter[], activePrinterId: string | null) {
+  window.localStorage.setItem(
+    STORAGE_KEY,
+    JSON.stringify({
+      printers: printers.map((printer) => ({
+        id: printer.id,
+        profile: persistedProfile(printer.profile),
+      })),
+      activePrinterId,
+    }),
+  )
+}
+
+function getProfileForPrinter(printers: RegisteredPrinter[], printerId: string | null) {
+  const printer = printers.find((entry) => entry.id === printerId)
+  return printer ? { ...printer.profile } : null
+}
+
+function sanitizeProfile(profile: Partial<ConnectionProfile>) {
+  return {
+    ...defaultProfile,
+    ...profile,
+  }
+}
+
+function persistedProfile(profile: ConnectionProfile) {
+  return {
+    ...sanitizeProfile(profile),
+    password: '',
+    apiKey: '',
+  }
+}
+
+function createPrinterId() {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
+    return crypto.randomUUID()
+  }
+
+  return `printer-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`
 }
 
 function buildJogScript(axis: 'X' | 'Y' | 'Z', distance: number, feedrate: number) {
@@ -728,14 +883,4 @@ function buildSeededTemperatureSeries(store: MoonrakerTemperatureStore, referenc
 function trimTemperatureSamples(samples: TemperatureSample[], referenceTime: number) {
   const cutoff = referenceTime - GRAPH_WINDOW_SECONDS
   return samples.filter((sample) => sample.time >= cutoff)
-}
-
-function saveProfile(profile: ConnectionProfile) {
-  const persistedProfile = {
-    ...profile,
-    password: '',
-    apiKey: '',
-  }
-
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(persistedProfile))
 }

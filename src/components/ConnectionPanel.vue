@@ -1,51 +1,86 @@
 <script setup lang="ts">
-import { reactive, watch } from 'vue'
+import { computed, reactive, watch } from 'vue'
 
 import { usePrinterStore } from '../stores/printer'
 import type { ConnectionProfile } from '../types/moonraker'
 
+const defaultProfile: ConnectionProfile = {
+  name: '',
+  host: '',
+  port: 7125,
+  useTls: false,
+  authMode: 'none',
+  username: '',
+  password: '',
+  apiKey: '',
+}
+
 const props = defineProps<{
   open: boolean
   dismissible?: boolean
+  printerId?: string | null
 }>()
 
 const emit = defineEmits<{
   close: []
+  saved: [printerId: string]
 }>()
 
 const store = usePrinterStore()
 
-const draft = reactive<ConnectionProfile>({ ...store.profile })
+const draft = reactive<ConnectionProfile>({ ...defaultProfile })
+const isEditingActivePrinter = computed(
+  () => Boolean(props.printerId) && store.activePrinterId === props.printerId,
+)
+const panelTitle = computed(() => (props.printerId ? 'Edit Printer' : 'Add Printer'))
+const actionLabel = computed(() => (props.printerId ? 'Save + Connect' : 'Add + Connect'))
+const canDismiss = computed(() => props.dismissible !== false)
 
 watch(
-  () => props.open,
-  (open) => {
+  () => [props.open, props.printerId],
+  ([open]) => {
     if (open) {
-      Object.assign(draft, store.profile)
+      Object.assign(draft, getDraftProfile())
     }
   },
 )
 
 async function submit() {
   try {
-    await store.connect({ ...draft })
+    const printerId = store.savePrinter({ ...draft }, props.printerId ?? null)
+    await store.activatePrinter(printerId, false)
+    await store.connect()
+    emit('saved', printerId)
     emit('close')
   } catch {
     return
   }
 }
+
+function getDraftProfile() {
+  const source = props.printerId ? store.getPrinterProfile(props.printerId) : null
+  return source ? { ...source } : { ...defaultProfile }
+}
+
+function closePanel() {
+  if (!canDismiss.value) {
+    return
+  }
+
+  emit('close')
+}
 </script>
 
 <template>
-  <div v-if="open" class="backdrop" @click.self="props.dismissible !== false && emit('close')">
+  <div v-if="open" class="backdrop" @click.self="closePanel">
     <section class="panel">
       <header class="panel-header">
         <div>
           <p class="eyebrow">Connect</p>
-          <h2>Moonraker Printer</h2>
+          <h2>{{ panelTitle }}</h2>
         </div>
-        <button v-if="props.dismissible !== false" class="ghost-button" type="button" @click="emit('close')">
-          Close
+        <button v-if="canDismiss" class="ghost-button" type="button" @click="closePanel">
+          Cancel
         </button>
       </header>
 
@@ -105,9 +140,9 @@ async function submit() {
         <p v-if="store.connectionError" class="error-message">{{ store.connectionError }}</p>
 
         <div class="actions">
-          <button class="secondary-button" type="button" @click="store.disconnect()">Disconnect</button>
+          <button v-if="isEditingActivePrinter" class="secondary-button" type="button" @click="store.disconnect()">Disconnect</button>
           <button class="primary-button" type="submit" :disabled="store.isConnecting || !draft.host">
-            {{ store.isConnecting ? 'Connecting…' : 'Connect' }}
+            {{ store.isConnecting ? 'Connecting…' : actionLabel }}
           </button>
         </div>
       </form>

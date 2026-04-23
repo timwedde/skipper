@@ -1,17 +1,31 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
-import { RouterView } from 'vue-router'
+import { computed, watch } from 'vue'
+import { RouterView, useRoute, useRouter } from 'vue-router'
 
 import BottomNav from '../components/BottomNav.vue'
 import { usePrinterStore } from '../stores/printer'
 
+const route = useRoute()
+const router = useRouter()
 const store = usePrinterStore()
 
-onMounted(() => {
-  if (store.profile.host && !store.isConnected && !store.isConnecting) {
-    void store.connect().catch(() => undefined)
-  }
-})
+const isPrinterActive = computed(() => typeof route.params.printerId === 'string')
+
+watch(
+  () => route.params.printerId,
+  (printerId) => {
+    if (typeof printerId !== 'string') {
+      return
+    }
+
+    void store.activatePrinter(printerId).then((activated) => {
+      if (!activated) {
+        void router.replace('/printers')
+      }
+    })
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -19,7 +33,7 @@ onMounted(() => {
     <main class="shell-main">
       <RouterView />
     </main>
-    <BottomNav />
+    <BottomNav v-if="isPrinterActive" />
   </div>
 </template>
 

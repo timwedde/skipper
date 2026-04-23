@@ -9,27 +9,41 @@ const router = createRouter({
       children: [
         {
           path: '',
-          redirect: '/print',
+          redirect: '/printers',
         },
         {
-          path: 'print',
-          name: 'print',
-          component: () => import('../views/PrintView.vue'),
+          path: 'printers',
+          name: 'printers',
+          component: () => import('../views/PrintersView.vue'),
         },
         {
-          path: 'files',
-          name: 'files',
-          component: () => import('../views/FilesView.vue'),
-        },
-        {
-          path: 'console',
-          name: 'console',
-          component: () => import('../views/ConsoleView.vue'),
-        },
-        {
-          path: 'settings',
-          name: 'settings',
-          component: () => import('../views/SettingsView.vue'),
+          path: 'printer/:printerId',
+          children: [
+            {
+              path: '',
+              redirect: (to) => `/printer/${to.params.printerId}/print`,
+            },
+            {
+              path: 'print',
+              name: 'print',
+              component: () => import('../views/PrintView.vue'),
+            },
+            {
+              path: 'files',
+              name: 'files',
+              component: () => import('../views/FilesView.vue'),
+            },
+            {
+              path: 'console',
+              name: 'console',
+              component: () => import('../views/ConsoleView.vue'),
+            },
+            {
+              path: 'settings',
+              name: 'settings',
+              component: () => import('../views/SettingsView.vue'),
+            },
+          ],
         },
       ],
     },

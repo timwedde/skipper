@@ -1,13 +1,15 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
 const route = useRoute()
+const printerId = computed(() => (typeof route.params.printerId === 'string' ? route.params.printerId : ''))
 
 const items = [
-  { to: '/print', label: 'Print', icon: '▦' },
-  { to: '/files', label: 'Files', icon: '□' },
-  { to: '/console', label: 'Console', icon: '>_' },
-  { to: '/settings', label: 'Settings', icon: '◎' },
+  { path: 'print', label: 'Print', icon: '▦' },
+  { path: 'files', label: 'Files', icon: '□' },
+  { path: 'console', label: 'Console', icon: '>_' },
+  { path: 'settings', label: 'Settings', icon: '◎' },
 ]
 </script>
 
@@ -15,10 +17,10 @@ const items = [
   <nav class="bottom-nav">
     <RouterLink
       v-for="item in items"
-      :key="item.to"
-      :to="item.to"
+      :key="item.path"
+      :to="`/printer/${printerId}/${item.path}`"
       class="nav-link"
-      :class="{ active: route.path === item.to }"
+      :class="{ active: route.name === item.path }"
     >
       <span class="nav-icon">{{ item.icon }}</span>
       <span>{{ item.label }}</span>

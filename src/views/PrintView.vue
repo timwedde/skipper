@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 
 import ConnectionPanel from '../components/ConnectionPanel.vue'
 import CoolingPanel from '../components/CoolingPanel.vue'
@@ -14,6 +15,7 @@ import TemperatureCard from '../components/TemperatureCard.vue'
 import { usePrinterStore } from '../stores/printer'
 
 const store = usePrinterStore()
+const router = useRouter()
 const isConnectionPanelOpen = ref(false)
 const activeHeater = ref<'extruder' | 'heater_bed' | null>(null)
 const isCoolingPanelOpen = ref(false)
@@ -29,6 +31,10 @@ const statusMessage = computed(
 
 function openConnectionPanel() {
   isConnectionPanelOpen.value = true
+}
+
+function openPrinterList() {
+  void router.push('/printers')
 }
 
 function openHeaterPanel(heater: 'extruder' | 'heater_bed') {
@@ -121,7 +127,7 @@ function formatDuration(totalSeconds: number) {
   <div class="print-view">
     <template v-if="store.isConnected || store.isConnecting">
       <header class="topbar">
-        <button class="topbar-button" type="button" @click="openConnectionPanel">≡</button>
+        <button class="topbar-button" type="button" @click="openPrinterList">≡</button>
 
         <div class="printer-summary">
           <p class="topbar-label">Printer</p>
@@ -230,7 +236,11 @@ function formatDuration(totalSeconds: number) {
         @action="handleAction"
       />
 
-      <ConnectionPanel :open="isConnectionPanelOpen" @close="isConnectionPanelOpen = false" />
+      <ConnectionPanel
+        :open="isConnectionPanelOpen"
+        :printer-id="store.activePrinterId"
+        @close="isConnectionPanelOpen = false"
+      />
       <HeatPanel
         :open="activeHeater !== null"
         :heater="activeHeater"

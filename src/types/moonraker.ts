@@ -11,6 +11,11 @@ export interface ConnectionProfile {
   apiKey: string
 }
 
+export interface RegisteredPrinter {
+  id: string
+  profile: ConnectionProfile
+}
+
 export interface AccessInfo {
   default_source: string
   available_sources: string[]
