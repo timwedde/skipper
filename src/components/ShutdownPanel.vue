@@ -9,6 +9,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   close: []
+  confirmed: []
 }>()
 
 const store = usePrinterStore()
@@ -17,6 +18,7 @@ const shutdownBusy = computed(() => store.activeCommands.includes('shutdown'))
 async function confirmShutdown() {
   try {
     await store.shutdownMachine()
+    emit('confirmed')
     emit('close')
   } catch {
     return

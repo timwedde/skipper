@@ -48,6 +48,7 @@ const printerCards = computed(() =>
       nozzleTemp:
         typeof liveState?.nozzleTemp === "number" ? formatTemperature(liveState.nozzleTemp) : null,
       bedTemp: typeof liveState?.bedTemp === "number" ? formatTemperature(liveState.bedTemp) : null,
+      canOpen: status.tone !== "offline",
       active: isActive,
     };
   }),
@@ -74,7 +75,11 @@ onBeforeUnmount(() => {
   }
 });
 
-function openPrinter(printerId: string) {
+function openPrinter(printerId: string, canOpen: boolean) {
+  if (!canOpen) {
+    return;
+  }
+
   void router.push(`/printer/${printerId}/print`);
 }
 
@@ -278,7 +283,8 @@ type PrinterOverviewState = {
         class="printer-card"
         :class="[`tone-${printer.statusTone}`, { active: printer.active }]"
         type="button"
-        @click="openPrinter(printer.id)"
+        :disabled="!printer.canOpen"
+        @click="openPrinter(printer.id, printer.canOpen)"
       >
         <div class="media-shell" aria-hidden="true">
           <div class="media-badge">{{ printer.name.slice(0, 1).toUpperCase() }}</div>
@@ -479,6 +485,10 @@ h1 {
   background: linear-gradient(180deg, rgba(18, 23, 37, 0.98), rgba(12, 16, 27, 0.98));
   color: inherit;
   text-align: left;
+}
+
+.printer-card:disabled {
+  cursor: default;
 }
 
 .printer-card.active {

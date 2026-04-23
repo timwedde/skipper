@@ -246,7 +246,7 @@ export const usePrinterStore = defineStore('printer', () => {
       try {
         await connect()
       } catch {
-        return true
+        return false
       }
     }
 

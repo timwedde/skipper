@@ -38,6 +38,11 @@ function openPrinterList() {
   void router.push('/printers')
 }
 
+function handleShutdownConfirmed() {
+  isShutdownPanelOpen.value = false
+  void router.replace('/printers')
+}
+
 function openHeaterPanel(heater: 'extruder' | 'heater_bed') {
   if (store.motionCommandActive) {
     return
@@ -228,11 +233,19 @@ function formatDuration(totalSeconds: number) {
       />
       <ExtrudePanel :open="isExtrudePanelOpen" @close="isExtrudePanelOpen = false" />
       <MovePanel :open="isMovePanelOpen" @close="isMovePanelOpen = false" />
-      <ShutdownPanel :open="isShutdownPanelOpen" @close="isShutdownPanelOpen = false" />
+      <ShutdownPanel
+        :open="isShutdownPanelOpen"
+        @close="isShutdownPanelOpen = false"
+        @confirmed="handleShutdownConfirmed"
+      />
       <CoolingPanel :open="isCoolingPanelOpen" @close="isCoolingPanelOpen = false" />
     </template>
 
-    <ConnectionPanel v-else :open="true" :dismissible="false" @close="isConnectionPanelOpen = false" />
+    <section v-else class="offline-state">
+      <strong>Printer unavailable</strong>
+      <p>The printer is offline or shutting down.</p>
+      <button class="topbar-button offline-action" type="button" @click="openPrinterList">Back</button>
+    </section>
   </div>
 </template>
 
@@ -340,6 +353,30 @@ function formatDuration(totalSeconds: number) {
 .section-grid {
   display: grid;
   gap: 0.9rem;
+}
+
+.offline-state {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  padding: 1.2rem;
+  border: 1px solid rgba(122, 140, 180, 0.18);
+  border-radius: 1.5rem;
+  background: linear-gradient(180deg, rgba(19, 24, 38, 0.98), rgba(10, 13, 22, 0.98));
+}
+
+.offline-state strong,
+.offline-state p {
+  margin: 0;
+}
+
+.offline-state p {
+  color: #a9b2cf;
+}
+
+.offline-action {
+  padding-inline: 1rem;
+  width: auto;
 }
 
 .desktop-temperature-section {
