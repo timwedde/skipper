@@ -617,6 +617,12 @@ h1 {
   color: #9ba5c2;
 }
 
+@media (max-width: 410px) {
+  .metric-icon {
+    display: none;
+  }
+}
+
 @media (max-width: 719px) {
   .printer-card {
     grid-template-columns: minmax(5rem, 5.8rem) minmax(0, 1fr) 3.4rem;
