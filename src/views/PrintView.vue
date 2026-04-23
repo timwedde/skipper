@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 
 import ConnectionPanel from '../components/ConnectionPanel.vue'
+import HeatPanel from '../components/HeatPanel.vue'
 import QuickActionGrid from '../components/QuickActionGrid.vue'
 import StatusHero from '../components/StatusHero.vue'
 import TemperatureCard from '../components/TemperatureCard.vue'
@@ -9,6 +10,7 @@ import { usePrinterStore } from '../stores/printer'
 
 const store = usePrinterStore()
 const isConnectionPanelOpen = ref(false)
+const activeHeater = ref<'extruder' | 'heater_bed' | null>(null)
 
 const etaLabel = computed(() => formatDuration(store.etaSeconds))
 const statusMessage = computed(
@@ -17,6 +19,10 @@ const statusMessage = computed(
 
 function openConnectionPanel() {
   isConnectionPanelOpen.value = true
+}
+
+function openHeaterPanel(heater: 'extruder' | 'heater_bed') {
+  activeHeater.value = heater
 }
 
 function formatDuration(totalSeconds: number) {
@@ -72,6 +78,8 @@ function formatDuration(totalSeconds: number) {
           :current="store.status.extruder?.temperature"
           :target="store.status.extruder?.target"
           :history="store.temperatureStore.extruder?.temperatures"
+          interactive
+          @click="openHeaterPanel('extruder')"
         />
 
         <TemperatureCard
@@ -81,12 +89,15 @@ function formatDuration(totalSeconds: number) {
           :current="store.status.heater_bed?.temperature"
           :target="store.status.heater_bed?.target"
           :history="store.temperatureStore.heater_bed?.temperatures"
+          interactive
+          @click="openHeaterPanel('heater_bed')"
         />
       </section>
 
       <QuickActionGrid :has-fan="store.hasFan" />
 
       <ConnectionPanel :open="isConnectionPanelOpen" @close="isConnectionPanelOpen = false" />
+      <HeatPanel :open="activeHeater !== null" :heater="activeHeater" @close="activeHeater = null" />
     </template>
 
     <ConnectionPanel v-else :open="true" :dismissible="false" @close="isConnectionPanelOpen = false" />

@@ -53,6 +53,8 @@ export const usePrinterStore = defineStore('printer', () => {
   const status = ref<PrinterObjectMap>({})
   const metadata = ref<PrintMetadata | null>(null)
   const temperatureStore = ref<MoonrakerTemperatureStore>({})
+  const commandBusy = ref(false)
+  const commandError = ref('')
 
   let client: MoonrakerClient | null = null
   let readyPollTimer: number | null = null
@@ -160,6 +162,8 @@ export const usePrinterStore = defineStore('printer', () => {
     metadata.value = null
     temperatureStore.value = {}
     activeFilename = ''
+    commandBusy.value = false
+    commandError.value = ''
     if (clearError) {
       connectionError.value = ''
     }
@@ -321,6 +325,36 @@ export const usePrinterStore = defineStore('printer', () => {
     clearReconnectTimer()
   }
 
+  async function runGcodeScript(script: string) {
+    if (!client) {
+      throw new Error('Printer is not connected')
+    }
+
+    commandBusy.value = true
+    commandError.value = ''
+
+    try {
+      await client.runGcodeScript(script)
+    } catch (error) {
+      commandError.value = error instanceof Error ? error.message : 'Command failed'
+      throw error
+    } finally {
+      commandBusy.value = false
+    }
+  }
+
+  async function setExtruderTemperature(target: number) {
+    await runGcodeScript(`SET_HEATER_TEMPERATURE HEATER=extruder TARGET=${Math.max(target, 0)}`)
+  }
+
+  async function setBedTemperature(target: number) {
+    await runGcodeScript(`SET_HEATER_TEMPERATURE HEATER=heater_bed TARGET=${Math.max(target, 0)}`)
+  }
+
+  async function turnOffHeaters() {
+    await runGcodeScript('TURN_OFF_HEATERS')
+  }
+
   return {
     profile,
     isConnecting,
@@ -333,6 +367,8 @@ export const usePrinterStore = defineStore('printer', () => {
     status,
     metadata,
     temperatureStore,
+    commandBusy,
+    commandError,
     printerName,
     connectionBadge,
     progress,
@@ -346,6 +382,9 @@ export const usePrinterStore = defineStore('printer', () => {
     connect,
     disconnect,
     refreshServerState,
+    setExtruderTemperature,
+    setBedTemperature,
+    turnOffHeaters,
   }
 })
 

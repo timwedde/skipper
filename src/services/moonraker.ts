@@ -142,6 +142,10 @@ export class MoonrakerClient {
     return this.httpGet<PrintMetadata>(`/server/files/metadata?filename=${encodeURIComponent(filename)}`)
   }
 
+  async runGcodeScript(script: string) {
+    return this.httpPost<string>('/printer/gcode/script', { script })
+  }
+
   disconnect() {
     this.socket?.close()
     this.socket = null

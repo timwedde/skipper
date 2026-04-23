@@ -5,7 +5,6 @@ defineProps<{
 
 const baseActions = [
   { title: 'Move', hint: 'Jog axes soon', accent: '#8c6cff' },
-  { title: 'Heat', hint: 'Preset targets', accent: '#ff8f4d' },
   { title: 'Home', hint: 'Safe controls later', accent: '#ffd04d' },
   { title: 'Extrude', hint: 'Load / unload', accent: '#54d9ff' },
   { title: 'Macros', hint: 'Custom actions', accent: '#5df3d2' },
