@@ -57,6 +57,11 @@ export interface TemperatureSample {
   value: number
 }
 
+export interface FanStatus {
+  speed?: number
+  rpm?: number | null
+}
+
 export interface PrintMetadataThumbnail {
   width: number
   height: number

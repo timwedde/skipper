@@ -5,6 +5,7 @@ import { MoonrakerClient } from '../services/moonraker'
 import type {
   AccessInfo,
   ConnectionProfile,
+  FanStatus,
   MoonrakerTemperatureStore,
   NotificationMessage,
   PrintMetadata,
@@ -25,18 +26,6 @@ const defaultProfile: ConnectionProfile = {
   username: '',
   password: '',
   apiKey: '',
-}
-
-const subscribedObjects: Record<string, string[] | null> = {
-  webhooks: null,
-  print_stats: null,
-  virtual_sdcard: null,
-  display_status: null,
-  toolhead: ['position', 'homed_axes', 'extruder'],
-  extruder: ['temperature', 'target', 'power', 'can_extrude'],
-  heater_bed: ['temperature', 'target', 'power'],
-  fan: ['speed', 'rpm'],
-  idle_timeout: ['state', 'printing_time'],
 }
 
 const GRAPH_WINDOW_SECONDS = 60
@@ -107,7 +96,8 @@ export const usePrinterStore = defineStore('printer', () => {
   })
 
   const hasBed = computed(() => objectNames.value.includes('heater_bed'))
-  const hasFan = computed(() => objectNames.value.includes('fan'))
+  const controllableFans = computed(() => getControllableFanNames(objectNames.value))
+  const hasFan = computed(() => controllableFans.value.length > 0)
 
   async function connect(overrides?: ConnectionProfile) {
     const nextProfile = overrides ? { ...overrides } : { ...profile.value }
@@ -206,7 +196,7 @@ export const usePrinterStore = defineStore('printer', () => {
     objectNames.value = nextObjectNames
     temperatureStore.value = nextTemperatureStore
 
-    const initial = await client.subscribeToObjects(subscribedObjects)
+    const initial = await client.subscribeToObjects(buildSubscribedObjects(nextObjectNames))
     updateEventClock(initial.eventtime)
     temperatureSeries.value = buildSeededTemperatureSeries(nextTemperatureStore, initial.eventtime)
     mergeStatus(initial.status)
@@ -377,6 +367,23 @@ export const usePrinterStore = defineStore('printer', () => {
     await runGcodeScript('TURN_OFF_HEATERS')
   }
 
+  async function setFanSpeed(fanName: string, speedPercent: number) {
+    const clampedSpeed = Math.min(Math.max(Math.round(speedPercent), 0), 100)
+    const normalizedSpeed = (clampedSpeed / 100).toFixed(2)
+    const fanArgument = fanName === 'fan' ? '' : ` FAN=${fanName.replace('fan_generic ', '')}`
+    await runGcodeScript(`SET_FAN_SPEED${fanArgument} SPEED=${normalizedSpeed}`)
+  }
+
+  function getFanStatus(fanName: string) {
+    const rawStatus = status.value[fanName]
+
+    if (!rawStatus || typeof rawStatus !== 'object') {
+      return null
+    }
+
+    return rawStatus as FanStatus
+  }
+
   return {
     profile,
     isConnecting,
@@ -404,14 +411,40 @@ export const usePrinterStore = defineStore('printer', () => {
     etaSeconds,
     hasBed,
     hasFan,
+    controllableFans,
     connect,
     disconnect,
     refreshServerState,
     setExtruderTemperature,
     setBedTemperature,
     turnOffHeaters,
+    setFanSpeed,
+    getFanStatus,
   }
 })
+
+function buildSubscribedObjects(objectNames: string[]) {
+  const subscribedObjects: Record<string, string[] | null> = {
+    webhooks: null,
+    print_stats: null,
+    virtual_sdcard: null,
+    display_status: null,
+    toolhead: ['position', 'homed_axes', 'extruder'],
+    extruder: ['temperature', 'target', 'power', 'can_extrude'],
+    heater_bed: ['temperature', 'target', 'power'],
+    idle_timeout: ['state', 'printing_time'],
+  }
+
+  for (const fanName of getControllableFanNames(objectNames)) {
+    subscribedObjects[fanName] = ['speed', 'rpm']
+  }
+
+  return subscribedObjects
+}
+
+function getControllableFanNames(objectNames: string[]) {
+  return objectNames.filter((objectName) => objectName === 'fan' || objectName.startsWith('fan_generic '))
+}
 
 function loadProfile() {
   const rawValue = window.localStorage.getItem(STORAGE_KEY)

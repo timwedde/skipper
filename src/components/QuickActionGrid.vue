@@ -3,6 +3,10 @@ defineProps<{
   hasFan: boolean
 }>()
 
+const emit = defineEmits<{
+  action: [action: string]
+}>()
+
 const baseActions = [
   { title: 'Move', hint: 'Jog axes soon', accent: '#8c6cff' },
   { title: 'Home', hint: 'Safe controls later', accent: '#ffd04d' },
@@ -21,12 +25,18 @@ const baseActions = [
       <small>Coming soon</small>
     </article>
 
-    <article v-if="hasFan" class="action-card">
+    <button
+      class="action-card button-card"
+      :class="{ disabled: !hasFan }"
+      type="button"
+      :disabled="!hasFan"
+      @click="emit('action', 'fans')"
+    >
       <span class="accent" style="background: #52f7d1"></span>
       <strong>Fans</strong>
       <p>Cooling and chamber</p>
-      <small>Coming soon</small>
-    </article>
+      <small>{{ hasFan ? 'Available now' : 'No controllable fan detected' }}</small>
+    </button>
   </section>
 </template>
 
@@ -45,6 +55,21 @@ const baseActions = [
   border: 1px solid rgba(112, 130, 168, 0.16);
   border-radius: 1.35rem;
   background: linear-gradient(180deg, rgba(18, 23, 37, 0.96), rgba(11, 15, 25, 0.96));
+}
+
+.button-card {
+  text-align: left;
+  color: #f5f7ff;
+  cursor: pointer;
+}
+
+.button-card:hover {
+  border-color: rgba(112, 130, 168, 0.28);
+}
+
+.button-card.disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .accent {
