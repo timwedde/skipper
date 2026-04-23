@@ -438,6 +438,26 @@ export const usePrinterStore = defineStore('printer', () => {
     }
   }
 
+  async function extrudeFilament(lengthMm: number, feedRateMmPerSecond: number) {
+    const normalizedLength = Number(lengthMm.toFixed(2))
+    const normalizedFeedRate = Number(feedRateMmPerSecond.toFixed(2))
+
+    if (!Number.isFinite(normalizedLength) || normalizedLength === 0) {
+      return
+    }
+
+    if (!Number.isFinite(normalizedFeedRate) || normalizedFeedRate <= 0) {
+      throw new Error('Extrusion feed rate must be greater than zero')
+    }
+
+    const feedRateMmPerMinute = Math.round(normalizedFeedRate * 60)
+    await runGcodeScript(
+      `SAVE_GCODE_STATE NAME=SKIPPER_EXTRUDE\nM83\nG1 E${normalizedLength} F${feedRateMmPerMinute}\nRESTORE_GCODE_STATE NAME=SKIPPER_EXTRUDE`,
+      'extrude',
+      450,
+    )
+  }
+
   function clampJogDistance(axis: 'X' | 'Y' | 'Z', distance: number) {
     const axisIndex = getAxisIndex(axis)
     const toolhead = status.value.toolhead
@@ -562,6 +582,7 @@ export const usePrinterStore = defineStore('printer', () => {
     zTiltAdjust,
     disableMotors,
     jogToolhead,
+    extrudeFilament,
     setFanSpeed,
     getFanStatus,
   }

@@ -15,7 +15,7 @@ const emit = defineEmits<{
 
 const baseActions = [
   { title: 'Move', action: 'move', hint: 'Jog axes', accent: '#8c6cff', available: true, requiresHomed: true },
-  { title: 'Extrude', action: '', hint: 'Load / unload', accent: '#54d9ff', available: false },
+  { title: 'Extrude', action: 'extrude', hint: 'Load / unload', accent: '#54d9ff', available: true },
   { title: 'Macros', action: '', hint: 'Custom actions', accent: '#5df3d2', available: false },
   { title: 'Console', action: '', hint: 'Read-only next', accent: '#e38cff', available: false },
 ]

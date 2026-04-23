@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 
 import ConnectionPanel from '../components/ConnectionPanel.vue'
 import CoolingPanel from '../components/CoolingPanel.vue'
+import ExtrudePanel from '../components/ExtrudePanel.vue'
 import HeatPanel from '../components/HeatPanel.vue'
 import MovePanel from '../components/MovePanel.vue'
 import QuickActionGrid from '../components/QuickActionGrid.vue'
@@ -14,6 +15,7 @@ const store = usePrinterStore()
 const isConnectionPanelOpen = ref(false)
 const activeHeater = ref<'extruder' | 'heater_bed' | null>(null)
 const isCoolingPanelOpen = ref(false)
+const isExtrudePanelOpen = ref(false)
 const isMovePanelOpen = ref(false)
 const isFullscreen = ref(false)
 
@@ -42,6 +44,11 @@ function handleAction(action: string) {
 
   if (action === 'move') {
     isMovePanelOpen.value = true
+    return
+  }
+
+  if (action === 'extrude') {
+    isExtrudePanelOpen.value = true
     return
   }
 
@@ -182,6 +189,7 @@ function formatDuration(totalSeconds: number) {
         :disabled="store.motionCommandActive"
         @close="activeHeater = null"
       />
+      <ExtrudePanel :open="isExtrudePanelOpen" @close="isExtrudePanelOpen = false" />
       <MovePanel :open="isMovePanelOpen" @close="isMovePanelOpen = false" />
       <CoolingPanel :open="isCoolingPanelOpen" @close="isCoolingPanelOpen = false" />
     </template>
