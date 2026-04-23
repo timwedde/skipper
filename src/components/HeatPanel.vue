@@ -6,6 +6,7 @@ import { usePrinterStore } from '../stores/printer'
 const props = defineProps<{
   open: boolean
   heater: 'extruder' | 'heater_bed' | null
+  disabled?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -121,12 +122,12 @@ const customLabel = computed(() => {
         <button
           v-for="preset in config.presets"
           :key="preset"
-          class="preset"
-          :class="{ selected: selectedValue === preset }"
-          type="button"
-          :disabled="store.commandBusy"
-          @click="applyPreset(preset)"
-        >
+            class="preset"
+            :class="{ selected: selectedValue === preset }"
+            type="button"
+            :disabled="store.commandBusy || props.disabled"
+            @click="applyPreset(preset)"
+          >
           {{ preset }}°
         </button>
 
@@ -134,7 +135,7 @@ const customLabel = computed(() => {
           class="preset"
           :class="{ selected: selectedValue === 'custom', custom: true }"
           type="button"
-          :disabled="store.commandBusy"
+          :disabled="store.commandBusy || props.disabled"
           @click="openCustomInput"
         >
           {{ customLabel }}
@@ -149,13 +150,20 @@ const customLabel = computed(() => {
           min="0"
           :max="config.max"
           step="5"
+          :disabled="store.commandBusy || props.disabled"
           @keydown.enter.prevent="applyManualTarget"
         />
-        <button class="apply-button" type="button" :disabled="store.commandBusy" @click="applyManualTarget">
+        <button
+          class="apply-button"
+          type="button"
+          :disabled="store.commandBusy || props.disabled"
+          @click="applyManualTarget"
+        >
           Apply
         </button>
       </div>
 
+      <p v-if="props.disabled" class="disabled-message">Unavailable while homing or leveling is running.</p>
       <p v-if="store.commandError" class="error-message">{{ store.commandError }}</p>
     </section>
   </div>
@@ -278,6 +286,12 @@ h2 {
 .error-message {
   margin: 1rem 0 0;
   color: #ff7f91;
+  font-size: 0.9rem;
+}
+
+.disabled-message {
+  margin: 1rem 0 0;
+  color: #a9b2cf;
   font-size: 0.9rem;
 }
 

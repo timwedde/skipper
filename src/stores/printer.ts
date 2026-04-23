@@ -102,6 +102,9 @@ export const usePrinterStore = defineStore('printer', () => {
   const hasBed = computed(() => objectNames.value.includes('heater_bed'))
   const controllableFans = computed(() => getControllableFanNames(objectNames.value))
   const hasFan = computed(() => controllableFans.value.length > 0)
+  const motionCommandActive = computed(
+    () => activeCommands.value.includes('home') || activeCommands.value.includes('z-tilt'),
+  )
   const isFullyHomed = computed(() => {
     const homedAxes = status.value.toolhead?.homed_axes ?? ''
     return homedAxes.includes('x') && homedAxes.includes('y') && homedAxes.includes('z')
@@ -468,6 +471,7 @@ export const usePrinterStore = defineStore('printer', () => {
     hasBed,
     hasFan,
     controllableFans,
+    motionCommandActive,
     isFullyHomed,
     isZTiltComplete,
     connect,

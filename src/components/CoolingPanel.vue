@@ -105,7 +105,7 @@ function markPosition(mark: number) {
             min="0"
             max="100"
             step="1"
-            :disabled="store.activeCommands.includes('fans')"
+            :disabled="store.activeCommands.includes('fans') || store.motionCommandActive"
             :value="getSliderSpeed(fan.name)"
             @input="updateSliderSpeed(fan.name, Number(($event.target as HTMLInputElement).value))"
             @change="commitSliderSpeed(fan.name)"
@@ -123,13 +123,17 @@ function markPosition(mark: number) {
               }"
               type="button"
               :style="{ left: markPosition(mark) }"
-              :disabled="store.activeCommands.includes('fans')"
+              :disabled="store.activeCommands.includes('fans') || store.motionCommandActive"
               @click="setMarkedSpeed(fan.name, mark)"
             >
               <span class="tick"></span>
               <span>{{ mark }}%</span>
             </button>
           </div>
+
+          <p v-if="store.motionCommandActive" class="disabled-message">
+            Unavailable while homing or leveling is running.
+          </p>
         </section>
       </div>
 
@@ -337,6 +341,12 @@ h3 {
   margin-top: 1rem;
   color: #ff7f91;
   font-size: 0.9rem;
+}
+
+.disabled-message {
+  margin: 0;
+  color: #a9b2cf;
+  font-size: 0.86rem;
 }
 
 @media (max-width: 719px) {

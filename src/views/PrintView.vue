@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 
 import ConnectionPanel from '../components/ConnectionPanel.vue'
 import CoolingPanel from '../components/CoolingPanel.vue'
@@ -13,6 +13,7 @@ const store = usePrinterStore()
 const isConnectionPanelOpen = ref(false)
 const activeHeater = ref<'extruder' | 'heater_bed' | null>(null)
 const isCoolingPanelOpen = ref(false)
+const isFullscreen = ref(false)
 
 const etaLabel = computed(() => formatDuration(store.etaSeconds))
 const statusMessage = computed(
@@ -24,6 +25,10 @@ function openConnectionPanel() {
 }
 
 function openHeaterPanel(heater: 'extruder' | 'heater_bed') {
+  if (store.motionCommandActive) {
+    return
+  }
+
   activeHeater.value = heater
 }
 
@@ -47,6 +52,32 @@ function handleAction(action: string) {
     void store.disableMotors()
   }
 }
+
+async function toggleFullscreen() {
+  if (!document.fullscreenEnabled) {
+    return
+  }
+
+  if (document.fullscreenElement) {
+    await document.exitFullscreen()
+    return
+  }
+
+  await document.documentElement.requestFullscreen()
+}
+
+function syncFullscreenState() {
+  isFullscreen.value = document.fullscreenElement !== null
+}
+
+onMounted(() => {
+  syncFullscreenState()
+  document.addEventListener('fullscreenchange', syncFullscreenState)
+})
+
+onUnmounted(() => {
+  document.removeEventListener('fullscreenchange', syncFullscreenState)
+})
 
 function formatDuration(totalSeconds: number) {
   if (!totalSeconds) {
@@ -78,6 +109,9 @@ function formatDuration(totalSeconds: number) {
         </div>
 
         <div class="topbar-actions">
+          <button class="topbar-button mobile-only" type="button" @click="toggleFullscreen">
+            {{ isFullscreen ? '⤡' : '⤢' }}
+          </button>
           <span class="status-pill" :class="store.connectionBadge.tone">
             {{ store.connectionBadge.label }}
           </span>
@@ -104,6 +138,7 @@ function formatDuration(totalSeconds: number) {
           :latest-event-time="store.latestEventTime"
           :latest-event-received-at="store.latestEventReceivedAt"
           interactive
+          :disabled="store.motionCommandActive"
           @click="openHeaterPanel('extruder')"
         />
 
@@ -117,6 +152,7 @@ function formatDuration(totalSeconds: number) {
           :latest-event-time="store.latestEventTime"
           :latest-event-received-at="store.latestEventReceivedAt"
           interactive
+          :disabled="store.motionCommandActive"
           @click="openHeaterPanel('heater_bed')"
         />
       </section>
@@ -128,11 +164,17 @@ function formatDuration(totalSeconds: number) {
         :recent-command="store.recentCommand"
         :is-fully-homed="store.isFullyHomed"
         :is-z-tilt-complete="store.isZTiltComplete"
+        :motion-command-active="store.motionCommandActive"
         @action="handleAction"
       />
 
       <ConnectionPanel :open="isConnectionPanelOpen" @close="isConnectionPanelOpen = false" />
-      <HeatPanel :open="activeHeater !== null" :heater="activeHeater" @close="activeHeater = null" />
+      <HeatPanel
+        :open="activeHeater !== null"
+        :heater="activeHeater"
+        :disabled="store.motionCommandActive"
+        @close="activeHeater = null"
+      />
       <CoolingPanel :open="isCoolingPanelOpen" @close="isCoolingPanelOpen = false" />
     </template>
 
@@ -201,6 +243,12 @@ function formatDuration(totalSeconds: number) {
   gap: 0.7rem;
 }
 
+.mobile-only {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .status-pill {
   padding: 0.7rem 1rem;
   border-radius: 999px;
@@ -228,6 +276,10 @@ function formatDuration(totalSeconds: number) {
 }
 
 @media (min-width: 720px) {
+  .mobile-only {
+    display: none;
+  }
+
   .section-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

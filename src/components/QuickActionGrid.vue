@@ -6,6 +6,7 @@ defineProps<{
   recentCommand: string
   isFullyHomed: boolean
   isZTiltComplete: boolean
+  motionCommandActive: boolean
 }>()
 
 const emit = defineEmits<{
@@ -40,12 +41,10 @@ const machineActions = [
             active: activeCommands.includes(action.action) || recentCommand === action.action,
             homed: action.action === 'home' && isFullyHomed,
             leveled: action.action === 'z-tilt' && isZTiltComplete,
-            disabled:
-              !activeCommands.includes(action.action) &&
-              (commandBusy || (action.requiresHomed && !isFullyHomed)),
+            unavailable: action.requiresHomed && (!isFullyHomed || activeCommands.includes('home')),
           }"
           type="button"
-          :disabled="commandBusy || (action.requiresHomed && !isFullyHomed)"
+          :disabled="commandBusy || (action.requiresHomed && (!isFullyHomed || activeCommands.includes('home')))"
           @click="emit('action', action.action)"
         >
           {{ action.title }}
@@ -63,9 +62,12 @@ const machineActions = [
 
     <button
       class="action-card button-card"
-      :class="{ disabled: !hasFan, active: activeCommands.includes('fans') || recentCommand === 'fans' }"
+      :class="{
+        disabled: !hasFan || motionCommandActive,
+        active: activeCommands.includes('fans') || recentCommand === 'fans',
+      }"
       type="button"
-      :disabled="!hasFan || activeCommands.includes('fans')"
+      :disabled="!hasFan || motionCommandActive || activeCommands.includes('fans')"
       @click="emit('action', 'fans')"
     >
       <span class="accent" style="background: #52f7d1"></span>
@@ -95,6 +97,7 @@ const machineActions = [
 
 .machine-card {
   align-content: start;
+  grid-column: span 2;
 }
 
 .machine-grid {
@@ -127,7 +130,7 @@ const machineActions = [
   cursor: not-allowed;
 }
 
-.machine-button.disabled {
+.machine-button.unavailable {
   opacity: 0.42;
   border-color: rgba(112, 130, 168, 0.1);
   background: rgba(255, 255, 255, 0.025);
@@ -135,7 +138,7 @@ const machineActions = [
   box-shadow: none;
 }
 
-.machine-button.disabled:hover {
+.machine-button.unavailable:hover {
   border-color: rgba(112, 130, 168, 0.1);
 }
 
@@ -240,6 +243,10 @@ const machineActions = [
 }
 
 @media (min-width: 720px) {
+  .machine-card {
+    grid-column: span 1;
+  }
+
   .grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
