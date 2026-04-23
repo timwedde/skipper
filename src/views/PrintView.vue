@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { useRouter } from 'vue-router'
 
 import ConnectionPanel from '../components/ConnectionPanel.vue'
 import QuickActionGrid from '../components/QuickActionGrid.vue'
@@ -8,7 +7,6 @@ import StatusHero from '../components/StatusHero.vue'
 import TemperatureCard from '../components/TemperatureCard.vue'
 import { usePrinterStore } from '../stores/printer'
 
-const router = useRouter()
 const store = usePrinterStore()
 const isConnectionPanelOpen = ref(false)
 
@@ -39,63 +37,68 @@ function formatDuration(totalSeconds: number) {
 
 <template>
   <div class="print-view">
-    <header class="topbar">
-      <button class="topbar-button" type="button" @click="openConnectionPanel">≡</button>
+    <template v-if="store.isConnected || store.isConnecting">
+      <header class="topbar">
+        <button class="topbar-button" type="button" @click="openConnectionPanel">≡</button>
 
-      <div class="printer-summary">
-        <p class="topbar-label">Printer</p>
-        <button class="printer-trigger" type="button" @click="openConnectionPanel">
-          {{ store.printerName }}
-        </button>
-      </div>
+        <div class="printer-summary">
+          <p class="topbar-label">Printer</p>
+          <button class="printer-trigger" type="button" @click="openConnectionPanel">
+            {{ store.printerName }}
+          </button>
+        </div>
 
-      <div class="topbar-actions">
-        <span class="status-pill" :class="store.connectionBadge.tone">
-          {{ store.connectionBadge.label }}
-        </span>
-        <button class="topbar-button" type="button" @click="router.push('/settings')">⋯</button>
-      </div>
-    </header>
+        <div class="topbar-actions">
+          <span class="status-pill" :class="store.connectionBadge.tone">
+            {{ store.connectionBadge.label }}
+          </span>
+        </div>
+      </header>
 
-    <StatusHero
-      :file-name="store.currentFile"
-      :state-label="store.printState"
-      :progress="store.progress"
-      :eta-label="etaLabel"
-      :current-layer="store.currentLayer"
-      :total-layer="store.totalLayer"
-      :status-message="statusMessage"
-    />
-
-    <section class="section-grid">
-      <TemperatureCard
-        title="Extruder"
-        color="#ff5d68"
-        :current="store.status.extruder?.temperature"
-        :target="store.status.extruder?.target"
-        :history="store.temperatureStore.extruder?.temperatures"
+      <StatusHero
+        :file-name="store.currentFile"
+        :state-label="store.printState"
+        :progress="store.progress"
+        :eta-label="etaLabel"
+        :current-layer="store.currentLayer"
+        :total-layer="store.totalLayer"
+        :status-message="statusMessage"
       />
 
-      <TemperatureCard
-        v-if="store.hasBed"
-        title="Heater Bed"
-        color="#46a7ff"
-        :current="store.status.heater_bed?.temperature"
-        :target="store.status.heater_bed?.target"
-        :history="store.temperatureStore.heater_bed?.temperatures"
-      />
-    </section>
+      <section class="section-grid">
+        <TemperatureCard
+          title="Extruder"
+          color="#ff5d68"
+          :current="store.status.extruder?.temperature"
+          :target="store.status.extruder?.target"
+          :history="store.temperatureStore.extruder?.temperatures"
+        />
 
-    <QuickActionGrid :has-fan="store.hasFan" />
+        <TemperatureCard
+          v-if="store.hasBed"
+          title="Heater Bed"
+          color="#46a7ff"
+          :current="store.status.heater_bed?.temperature"
+          :target="store.status.heater_bed?.target"
+          :history="store.temperatureStore.heater_bed?.temperatures"
+        />
+      </section>
 
-    <ConnectionPanel :open="isConnectionPanelOpen" @close="isConnectionPanelOpen = false" />
+      <QuickActionGrid :has-fan="store.hasFan" />
+
+      <ConnectionPanel :open="isConnectionPanelOpen" @close="isConnectionPanelOpen = false" />
+    </template>
+
+    <ConnectionPanel v-else :open="true" :dismissible="false" @close="isConnectionPanelOpen = false" />
   </div>
 </template>
 
 <style scoped>
 .print-view {
   display: grid;
+  align-content: start;
   gap: 1rem;
+  min-height: calc(100vh - 8rem);
 }
 
 .topbar,
@@ -107,6 +110,7 @@ function formatDuration(totalSeconds: number) {
 .topbar {
   justify-content: space-between;
   gap: 0.9rem;
+  min-height: 2.8rem;
 }
 
 .topbar-button,
@@ -140,9 +144,10 @@ function formatDuration(totalSeconds: number) {
   margin-top: 0.15rem;
   padding: 0;
   background: transparent;
-  font-size: 1.8rem;
+  font-size: 1.2rem;
   font-weight: 700;
   text-align: left;
+  line-height: 1.1;
 }
 
 .topbar-actions {

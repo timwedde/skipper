@@ -16,7 +16,7 @@ import type {
 const STORAGE_KEY = 'skipper.connection-profile'
 
 const defaultProfile: ConnectionProfile = {
-  name: 'Voron 2.4',
+  name: '',
   host: '',
   port: 7125,
   useTls: false,

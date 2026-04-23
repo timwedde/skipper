@@ -6,6 +6,7 @@ import type { ConnectionProfile } from '../types/moonraker'
 
 const props = defineProps<{
   open: boolean
+  dismissible?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -36,14 +37,16 @@ async function submit() {
 </script>
 
 <template>
-  <div v-if="open" class="backdrop" @click.self="emit('close')">
+  <div v-if="open" class="backdrop" @click.self="props.dismissible !== false && emit('close')">
     <section class="panel">
       <header class="panel-header">
         <div>
           <p class="eyebrow">Connect</p>
           <h2>Moonraker Printer</h2>
         </div>
-        <button class="ghost-button" type="button" @click="emit('close')">Close</button>
+        <button v-if="props.dismissible !== false" class="ghost-button" type="button" @click="emit('close')">
+          Close
+        </button>
       </header>
 
       <form class="form" @submit.prevent="submit">
