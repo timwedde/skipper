@@ -16,6 +16,7 @@ import type {
 } from '../types/moonraker'
 
 const STORAGE_KEY = 'skipper.connection-profile'
+const JOG_BOUNDARY_EPSILON = 0.001
 
 const defaultProfile: ConnectionProfile = {
   name: '',
@@ -477,10 +478,10 @@ export const usePrinterStore = defineStore('printer', () => {
     }
 
     if (distance > 0) {
-      return Number(Math.min(distance, Math.max(maximum - position, 0)).toFixed(3))
+      return Number(Math.min(distance, Math.max(maximum - JOG_BOUNDARY_EPSILON - position, 0)).toFixed(3))
     }
 
-    return Number(Math.max(distance, Math.min(minimum - position, 0)).toFixed(3))
+    return Number(Math.max(distance, Math.min(minimum + JOG_BOUNDARY_EPSILON - position, 0)).toFixed(3))
   }
 
   async function setFanSpeed(fanName: string, speedPercent: number) {
