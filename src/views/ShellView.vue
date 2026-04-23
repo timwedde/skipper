@@ -26,6 +26,20 @@ watch(
   },
   { immediate: true },
 )
+
+watch(
+  [() => route.name, () => route.params.printerId, () => store.printerName],
+  ([routeName, printerId, printerName]) => {
+    if (printerId && printerName) {
+      document.title = `${printerName} - Skipper`
+    } else if (routeName === 'printers') {
+      document.title = 'Skipper'
+    } else {
+      document.title = 'Skipper'
+    }
+  },
+  { immediate: true },
+)
 </script>
 
 <template>

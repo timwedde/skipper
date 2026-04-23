@@ -1,137 +1,148 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useRouter } from "vue-router";
 
-import ConnectionPanel from '../components/ConnectionPanel.vue'
-import { MoonrakerClient } from '../services/moonraker'
-import { usePrinterStore } from '../stores/printer'
-import type { ConnectionProfile, PrinterObjectMap } from '../types/moonraker'
+import ConnectionPanel from "../components/ConnectionPanel.vue";
+import { MoonrakerClient } from "../services/moonraker";
+import { usePrinterStore } from "../stores/printer";
+import type { ConnectionProfile, PrinterObjectMap } from "../types/moonraker";
 
-const router = useRouter()
-const store = usePrinterStore()
-const isConnectionPanelOpen = ref(false)
-const overviewState = ref<Record<string, PrinterOverviewState>>({})
-let refreshTimer: number | null = null
+const router = useRouter();
+const store = usePrinterStore();
+const isConnectionPanelOpen = ref(false);
+const overviewState = ref<Record<string, PrinterOverviewState>>({});
+let refreshTimer: number | null = null;
 
 const printerCards = computed(() =>
   store.printers.map((printer) => {
-    const isActive = store.activePrinterId === printer.id
-    const liveState = isActive && store.isConnected ? buildActivePrinterState() : overviewState.value[printer.id] ?? null
-    const status = getPrinterStatus(liveState)
+    const isActive = store.activePrinterId === printer.id;
+    const liveState =
+      isActive && store.isConnected
+        ? buildActivePrinterState()
+        : (overviewState.value[printer.id] ?? null);
+    const status = getPrinterStatus(liveState);
 
     return {
       id: printer.id,
-      name: printer.profile.name || printer.profile.host || 'Unnamed printer',
+      name: printer.profile.name || printer.profile.host || "Unnamed printer",
       endpoint: printer.profile.host
-        ? `${printer.profile.useTls ? 'https' : 'http'}://${printer.profile.host}:${printer.profile.port}`
-        : 'No endpoint configured',
+        ? `${printer.profile.useTls ? "https" : "http"}://${printer.profile.host}:${printer.profile.port}`
+        : "No endpoint configured",
       statusLabel: status.label,
       statusTone: status.tone,
-      progress: typeof liveState?.progress === 'number' ? Math.round(liveState.progress * 100) : null,
-      eta: typeof liveState?.etaSeconds === 'number' && liveState.etaSeconds > 0 ? formatDuration(liveState.etaSeconds) : null,
+      progress:
+        typeof liveState?.progress === "number" ? Math.round(liveState.progress * 100) : null,
+      eta:
+        typeof liveState?.etaSeconds === "number" && liveState.etaSeconds > 0
+          ? formatDuration(liveState.etaSeconds)
+          : null,
       layers:
-        liveState?.currentLayer !== null && liveState?.currentLayer !== undefined && liveState.totalLayer !== null && liveState.totalLayer !== undefined
+        liveState?.currentLayer !== null &&
+        liveState?.currentLayer !== undefined &&
+        liveState.totalLayer !== null &&
+        liveState.totalLayer !== undefined
           ? `${liveState.currentLayer} / ${liveState.totalLayer}`
           : null,
-      nozzleTemp: typeof liveState?.nozzleTemp === 'number' ? formatTemperature(liveState.nozzleTemp) : null,
-      bedTemp: typeof liveState?.bedTemp === 'number' ? formatTemperature(liveState.bedTemp) : null,
+      nozzleTemp:
+        typeof liveState?.nozzleTemp === "number" ? formatTemperature(liveState.nozzleTemp) : null,
+      bedTemp: typeof liveState?.bedTemp === "number" ? formatTemperature(liveState.bedTemp) : null,
       active: isActive,
-    }
+    };
   }),
-)
+);
 
 watch(
-  () => store.printers.map((printer) => printer.id).join('|'),
+  () => store.printers.map((printer) => printer.id).join("|"),
   () => {
-    void refreshOverviewStates()
+    void refreshOverviewStates();
   },
-)
+);
 
 onMounted(() => {
-  void refreshOverviewStates()
+  void refreshOverviewStates();
   refreshTimer = window.setInterval(() => {
-    void refreshOverviewStates()
-  }, 15000)
-})
+    void refreshOverviewStates();
+  }, 15000);
+});
 
 onBeforeUnmount(() => {
   if (refreshTimer !== null) {
-    window.clearInterval(refreshTimer)
-    refreshTimer = null
+    window.clearInterval(refreshTimer);
+    refreshTimer = null;
   }
-})
+});
 
 function openPrinter(printerId: string) {
-  void router.push(`/printer/${printerId}/print`)
+  void router.push(`/printer/${printerId}/print`);
 }
 
 function handleSaved(printerId: string) {
-  void router.push(`/printer/${printerId}/print`)
+  void router.push(`/printer/${printerId}/print`);
 }
 
 function getPrinterStatus(state: PrinterOverviewState | null) {
   if (!state?.reachable) {
-    return { label: 'Offline', tone: 'offline' }
+    return { label: "Offline", tone: "offline" };
   }
 
-  const printState = state.printState.toLowerCase()
+  const printState = state.printState.toLowerCase();
 
-  if (printState.includes('print')) {
-    return { label: 'Printing', tone: 'printing' }
+  if (printState.includes("print")) {
+    return { label: "Printing", tone: "printing" };
   }
 
-  if (printState.includes('pause')) {
-    return { label: 'Paused', tone: 'paused' }
+  if (printState.includes("pause")) {
+    return { label: "Paused", tone: "paused" };
   }
 
-  if (printState.includes('error') || printState.includes('shutdown')) {
-    return { label: 'Attention', tone: 'warning' }
+  if (printState.includes("error") || printState.includes("shutdown")) {
+    return { label: "Attention", tone: "warning" };
   }
 
-  return { label: 'Idle', tone: 'idle' }
+  return { label: "Idle", tone: "idle" };
 }
 
 async function refreshOverviewStates() {
   const entries = await Promise.all(
     store.printers.map(async (printer) => {
-      const state = await probePrinter(printer.profile)
-      return [printer.id, state] as const
+      const state = await probePrinter(printer.profile);
+      return [printer.id, state] as const;
     }),
-  )
+  );
 
-  overviewState.value = Object.fromEntries(entries)
+  overviewState.value = Object.fromEntries(entries);
 }
 
 async function probePrinter(profile: ConnectionProfile): Promise<PrinterOverviewState> {
   if (!profile.host) {
-    return buildOfflineState()
+    return buildOfflineState();
   }
 
-  const client = new MoonrakerClient(profile)
+  const client = new MoonrakerClient(profile);
 
   try {
-    await client.getAccessInfo()
+    await client.getAccessInfo();
 
-    if (profile.authMode === 'password') {
+    if (profile.authMode === "password") {
       if (!profile.password) {
-        return buildOfflineState()
+        return buildOfflineState();
       }
 
-      await client.login()
+      await client.login();
     }
 
     const result = await client.queryObjects({
       webhooks: null,
       print_stats: null,
-      virtual_sdcard: ['progress'],
-      display_status: ['progress'],
-      extruder: ['temperature'],
-      heater_bed: ['temperature'],
-    })
+      virtual_sdcard: ["progress"],
+      display_status: ["progress"],
+      extruder: ["temperature"],
+      heater_bed: ["temperature"],
+    });
 
-    return buildOverviewState(result.status)
+    return buildOverviewState(result.status);
   } catch {
-    return buildOfflineState()
+    return buildOfflineState();
   }
 }
 
@@ -145,17 +156,17 @@ function buildActivePrinterState(): PrinterOverviewState {
     totalLayer: store.totalLayer,
     nozzleTemp: store.status.extruder?.temperature,
     bedTemp: store.hasBed ? store.status.heater_bed?.temperature : null,
-  }
+  };
 }
 
 function buildOverviewState(status: PrinterObjectMap): PrinterOverviewState {
-  const progress = status.display_status?.progress ?? status.virtual_sdcard?.progress ?? null
-  const printState = status.print_stats?.state ?? status.webhooks?.state ?? 'idle'
-  const printDuration = status.print_stats?.print_duration ?? 0
+  const progress = status.display_status?.progress ?? status.virtual_sdcard?.progress ?? null;
+  const printState = status.print_stats?.state ?? status.webhooks?.state ?? "idle";
+  const printDuration = status.print_stats?.print_duration ?? 0;
   const etaSeconds =
-    typeof progress === 'number' && progress > 0
+    typeof progress === "number" && progress > 0
       ? Math.max(printDuration / progress - printDuration, 0)
-      : null
+      : null;
 
   return {
     reachable: true,
@@ -166,73 +177,78 @@ function buildOverviewState(status: PrinterObjectMap): PrinterOverviewState {
     totalLayer: status.print_stats?.info?.total_layer ?? null,
     nozzleTemp: status.extruder?.temperature,
     bedTemp: status.heater_bed?.temperature ?? null,
-  }
+  };
 }
 
 function buildOfflineState(): PrinterOverviewState {
   return {
     reachable: false,
-    printState: 'offline',
+    printState: "offline",
     progress: null,
     etaSeconds: null,
     currentLayer: null,
     totalLayer: null,
     nozzleTemp: null,
     bedTemp: null,
-  }
+  };
 }
 
 function formatDuration(totalSeconds: number) {
-  const hours = Math.floor(totalSeconds / 3600)
-  const minutes = Math.floor((totalSeconds % 3600) / 60)
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
 
   if (hours > 0) {
-    return `${hours}h ${minutes}m`
+    return `${hours}h ${minutes}m`;
   }
 
-  return `${minutes}m`
+  return `${minutes}m`;
 }
 
 function formatTemperature(value: number | undefined) {
-  return typeof value === 'number' ? `${value.toFixed(1)}°C` : '—'
+  return typeof value === "number" ? `${value.toFixed(1)}°C` : "—";
 }
 
 type PrinterOverviewState = {
-  reachable: boolean
-  printState: string
-  progress: number | null
-  etaSeconds: number | null
-  currentLayer: number | null
-  totalLayer: number | null
-  nozzleTemp: number | null | undefined
-  bedTemp: number | null | undefined
-}
+  reachable: boolean;
+  printState: string;
+  progress: number | null;
+  etaSeconds: number | null;
+  currentLayer: number | null;
+  totalLayer: number | null;
+  nozzleTemp: number | null | undefined;
+  bedTemp: number | null | undefined;
+};
 </script>
 
 <template>
   <div class="printers-view">
-     <header class="topbar">
-       <div class="topbar-left">
-         <div class="topbar-icon-shell" aria-hidden="true">
-           <svg viewBox="0 0 24 24">
-             <path d="M7 8V4h10v4" />
-             <path d="M6 17H5a2 2 0 0 1-2-2v-5a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v5a2 2 0 0 1-2 2h-1" />
-             <path d="M7 14h10v6H7z" />
-           </svg>
-         </div>
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="topbar-icon-shell" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M7 8V4h10v4" />
+            <path d="M6 17H5a2 2 0 0 1-2-2v-5a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v5a2 2 0 0 1-2 2h-1" />
+            <path d="M7 14h10v6H7z" />
+          </svg>
+        </div>
 
-         <div class="topbar-title">
-           <h1>Printers</h1>
-         </div>
-       </div>
+        <div class="topbar-title">
+          <h1>Printers</h1>
+        </div>
+      </div>
 
-       <button class="topbar-button" type="button" @click="isConnectionPanelOpen = true" aria-label="Add printer">
-         <svg viewBox="0 0 24 24" aria-hidden="true">
-           <path d="M12 5v14" />
-           <path d="M5 12h14" />
-         </svg>
-       </button>
-     </header>
+      <button
+        class="topbar-button"
+        type="button"
+        @click="isConnectionPanelOpen = true"
+        aria-label="Add printer"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 5v14" />
+          <path d="M5 12h14" />
+        </svg>
+      </button>
+    </header>
 
     <section v-if="printerCards.length > 0" class="printer-list">
       <button
@@ -346,6 +362,8 @@ type PrinterOverviewState = {
 .printers-view {
   display: grid;
   gap: 1rem;
+  min-height: 100vh;
+  align-content: start;
 }
 
 .topbar,
