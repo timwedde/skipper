@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 import { usePrinterStore } from '../stores/printer'
 
@@ -13,9 +13,12 @@ const emit = defineEmits<{
 
 const store = usePrinterStore()
 
+const FAN_SYNC_DEBOUNCE_MS = 275
 const snapPoints = [0, 25, 50, 75, 100]
 const sliderSpeeds = ref<Record<string, number>>({})
+const pendingFanSpeeds = ref<Record<string, number>>({})
 const thumbRadiusRem = 0.625
+const fanSyncTimers = new Map<string, number>()
 
 const fanOptions = computed(() =>
   store.controllableFans.map((fanName) => ({
@@ -29,40 +32,116 @@ watch(
   () => [props.open, fanOptions.value.map((fan) => `${fan.name}:${fan.currentSpeed}`).join('|')],
   ([open]) => {
     if (!open) {
+      clearFanSyncTimers()
+      sliderSpeeds.value = {}
+      pendingFanSpeeds.value = {}
       return
     }
 
-    sliderSpeeds.value = Object.fromEntries(
-      fanOptions.value.map((fan) => [fan.name, fan.currentSpeed]),
-    )
+    const nextPendingFanSpeeds = { ...pendingFanSpeeds.value }
+
+    for (const fan of fanOptions.value) {
+      const expectedSpeed = nextPendingFanSpeeds[fan.name]
+
+      if (expectedSpeed !== undefined) {
+        clearFanSyncTimer(fan.name)
+
+        if (fan.currentSpeed === expectedSpeed) {
+          delete nextPendingFanSpeeds[fan.name]
+        } else if (fan.currentSpeed === 100 && expectedSpeed !== 100) {
+          continue
+        } else {
+          delete nextPendingFanSpeeds[fan.name]
+        }
+
+        setSliderSpeed(fan.name, fan.currentSpeed)
+        continue
+      }
+
+      const currentSliderSpeed = sliderSpeeds.value[fan.name]
+      if (currentSliderSpeed === undefined) {
+        clearFanSyncTimer(fan.name)
+        setSliderSpeed(fan.name, fan.currentSpeed)
+        continue
+      }
+
+      if (currentSliderSpeed === fan.currentSpeed) {
+        clearFanSyncTimer(fan.name)
+        continue
+      }
+
+      queueSliderSpeedSync(fan.name, fan.currentSpeed)
+    }
+
+    pendingFanSpeeds.value = nextPendingFanSpeeds
   },
   { immediate: true },
 )
+
+onBeforeUnmount(() => {
+  clearFanSyncTimers()
+})
 
 function getSliderSpeed(fanName: string) {
   return sliderSpeeds.value[fanName] ?? 0
 }
 
-function updateSliderSpeed(fanName: string, rawValue: number) {
-  const clampedSpeed = Math.min(Math.max(Math.round(rawValue), 0), 100)
+function setSliderSpeed(fanName: string, speedPercent: number) {
   sliderSpeeds.value = {
     ...sliderSpeeds.value,
-    [fanName]: clampedSpeed,
+    [fanName]: speedPercent,
   }
+}
+
+function clearFanSyncTimer(fanName: string) {
+  const timer = fanSyncTimers.get(fanName)
+  if (timer === undefined) {
+    return
+  }
+
+  window.clearTimeout(timer)
+  fanSyncTimers.delete(fanName)
+}
+
+function clearFanSyncTimers() {
+  for (const timer of fanSyncTimers.values()) {
+    window.clearTimeout(timer)
+  }
+
+  fanSyncTimers.clear()
+}
+
+function queueSliderSpeedSync(fanName: string, speedPercent: number) {
+  clearFanSyncTimer(fanName)
+  const timer = window.setTimeout(() => {
+    setSliderSpeed(fanName, speedPercent)
+    fanSyncTimers.delete(fanName)
+  }, FAN_SYNC_DEBOUNCE_MS)
+  fanSyncTimers.set(fanName, timer)
+}
+
+function updateSliderSpeed(fanName: string, rawValue: number) {
+  const clampedSpeed = Math.min(Math.max(Math.round(rawValue), 0), 100)
+  clearFanSyncTimer(fanName)
+  setSliderSpeed(fanName, clampedSpeed)
 }
 
 async function commitSliderSpeed(fanName: string) {
   const nextSpeed = getSliderSpeed(fanName)
-  sliderSpeeds.value = {
-    ...sliderSpeeds.value,
+  clearFanSyncTimer(fanName)
+  setSliderSpeed(fanName, nextSpeed)
+  pendingFanSpeeds.value = {
+    ...pendingFanSpeeds.value,
     [fanName]: nextSpeed,
   }
   await store.setFanSpeed(fanName, nextSpeed)
 }
 
 async function setMarkedSpeed(fanName: string, speedPercent: number) {
-  sliderSpeeds.value = {
-    ...sliderSpeeds.value,
+  clearFanSyncTimer(fanName)
+  setSliderSpeed(fanName, speedPercent)
+  pendingFanSpeeds.value = {
+    ...pendingFanSpeeds.value,
     [fanName]: speedPercent,
   }
   await store.setFanSpeed(fanName, speedPercent)

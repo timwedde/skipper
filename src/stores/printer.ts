@@ -604,9 +604,9 @@ export const usePrinterStore = defineStore('printer', () => {
 
   async function setFanSpeed(fanName: string, speedPercent: number) {
     const clampedSpeed = Math.min(Math.max(Math.round(speedPercent), 0), 100)
-    const normalizedSpeed = (clampedSpeed / 100).toFixed(2)
+    const normalizedSpeed = clampedSpeed / 100
     const fanArgument = fanName === 'fan' ? '' : ` FAN=${fanName.replace('fan_generic ', '')}`
-    await runGcodeScript(`SET_FAN_SPEED${fanArgument} SPEED=${normalizedSpeed}`, 'fans')
+    await runGcodeScript(`SET_FAN_SPEED${fanArgument} SPEED=${normalizedSpeed.toFixed(2)}`, 'fans')
   }
 
   function getFanStatus(fanName: string) {
