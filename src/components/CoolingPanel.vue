@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { usePrinterStore } from '../stores/printer'
 
@@ -13,82 +13,68 @@ const emit = defineEmits<{
 
 const store = usePrinterStore()
 
-const presets = [0, 25, 50, 75, 100]
-const manualSpeed = ref(0)
-const selectedValue = ref<string | number | null>(null)
-const customInputOpen = ref(false)
-const customInput = ref<HTMLInputElement | null>(null)
-const activeFan = ref('fan')
+const snapPoints = [0, 25, 50, 75, 100]
+const sliderSpeeds = ref<Record<string, number>>({})
+const thumbRadiusRem = 0.625
 
 const fanOptions = computed(() =>
   store.controllableFans.map((fanName) => ({
     name: fanName,
     label: fanName === 'fan' ? 'Part Cooling' : fanName.replace('fan_generic ', '').replaceAll('_', ' '),
+    currentSpeed: Math.round((store.getFanStatus(fanName)?.speed ?? 0) * 100),
   })),
 )
 
-const currentFanStatus = computed(() => store.getFanStatus(activeFan.value))
-const currentSpeed = computed(() => Math.round((currentFanStatus.value?.speed ?? 0) * 100))
-
 watch(
-  () => [props.open, activeFan.value, fanOptions.value.map((fan) => fan.name).join('|')],
+  () => [props.open, fanOptions.value.map((fan) => `${fan.name}:${fan.currentSpeed}`).join('|')],
   ([open]) => {
     if (!open) {
       return
     }
 
-    if (!fanOptions.value.some((fan) => fan.name === activeFan.value)) {
-      activeFan.value = fanOptions.value[0]?.name ?? 'fan'
-    }
-
-    manualSpeed.value = currentSpeed.value
-    customInputOpen.value = false
-    selectedValue.value = presets.includes(currentSpeed.value)
-      ? currentSpeed.value
-      : currentSpeed.value > 0
-        ? 'custom'
-        : null
+    sliderSpeeds.value = Object.fromEntries(
+      fanOptions.value.map((fan) => [fan.name, fan.currentSpeed]),
+    )
   },
+  { immediate: true },
 )
 
-async function applySpeed(speedPercent: number) {
-  await store.setFanSpeed(activeFan.value, speedPercent)
+function getSliderSpeed(fanName: string) {
+  return sliderSpeeds.value[fanName] ?? 0
 }
 
-async function applyPreset(speedPercent: number) {
-  selectedValue.value = speedPercent
-  customInputOpen.value = false
-  await applySpeed(speedPercent)
-}
-
-async function applyManualSpeed() {
-  const nextSpeed = Math.min(Math.max(Math.round(manualSpeed.value), 0), 100)
-  manualSpeed.value = nextSpeed
-  selectedValue.value = presets.includes(nextSpeed) ? nextSpeed : 'custom'
-  customInputOpen.value = false
-  await applySpeed(nextSpeed)
-}
-
-function openCustomInput() {
-  selectedValue.value = 'custom'
-  customInputOpen.value = true
-  if (manualSpeed.value <= 0) {
-    manualSpeed.value = currentSpeed.value > 0 ? currentSpeed.value : 50
+function updateSliderSpeed(fanName: string, rawValue: number) {
+  const clampedSpeed = Math.min(Math.max(Math.round(rawValue), 0), 100)
+  sliderSpeeds.value = {
+    ...sliderSpeeds.value,
+    [fanName]: clampedSpeed,
   }
-
-  void nextTick(() => {
-    customInput.value?.focus()
-    customInput.value?.select()
-  })
 }
 
-const customLabel = computed(() => {
-  if (selectedValue.value !== 'custom' || manualSpeed.value <= 0) {
-    return 'Custom'
+async function commitSliderSpeed(fanName: string) {
+  const nextSpeed = getSliderSpeed(fanName)
+  sliderSpeeds.value = {
+    ...sliderSpeeds.value,
+    [fanName]: nextSpeed,
   }
+  await store.setFanSpeed(fanName, nextSpeed)
+}
 
-  return `Custom (${Math.round(manualSpeed.value)}%)`
-})
+async function setMarkedSpeed(fanName: string, speedPercent: number) {
+  sliderSpeeds.value = {
+    ...sliderSpeeds.value,
+    [fanName]: speedPercent,
+  }
+  await store.setFanSpeed(fanName, speedPercent)
+}
+
+function sliderFill(fanName: string) {
+  return `${getSliderSpeed(fanName)}%`
+}
+
+function markPosition(mark: number) {
+  return `calc(${thumbRadiusRem}rem + (100% - ${thumbRadiusRem * 2}rem) * ${mark / 100})`
+}
 </script>
 
 <template>
@@ -97,62 +83,54 @@ const customLabel = computed(() => {
       <header class="panel-header">
         <div>
           <p class="eyebrow">Cooling</p>
-          <h2>{{ fanOptions.find((fan) => fan.name === activeFan)?.label ?? 'Cooling Fan' }}</h2>
-          <p class="panel-reading">{{ currentSpeed }}%</p>
+          <h2>Fan Control</h2>
+          <p class="panel-reading">{{ fanOptions.length }} fan{{ fanOptions.length === 1 ? '' : 's' }}</p>
         </div>
         <button class="ghost-button" type="button" @click="emit('close')">Close</button>
       </header>
 
-      <div v-if="fanOptions.length > 1" class="fan-selector-row">
-        <button
-          v-for="fan in fanOptions"
-          :key="fan.name"
-          class="fan-selector"
-          :class="{ selected: activeFan === fan.name }"
-          type="button"
-          @click="activeFan = fan.name"
-        >
-          {{ fan.label }}
-        </button>
-      </div>
+      <div class="fan-list">
+        <section v-for="fan in fanOptions" :key="fan.name" class="fan-section" :style="{ '--fill': sliderFill(fan.name) }">
+          <div class="section-header">
+            <div>
+              <h3>{{ fan.label }}</h3>
+            </div>
+            <strong>{{ getSliderSpeed(fan.name) }}%</strong>
+          </div>
 
-      <div class="preset-row">
-        <button
-          v-for="preset in presets"
-          :key="preset"
-          class="preset"
-          :class="{ selected: selectedValue === preset }"
-          type="button"
-          :disabled="store.commandBusy"
-          @click="applyPreset(preset)"
-        >
-          {{ preset }}%
-        </button>
+          <div class="slider-shell">
+            <input
+              class="speed-slider"
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              :disabled="store.commandBusy"
+              :value="getSliderSpeed(fan.name)"
+              @input="updateSliderSpeed(fan.name, Number(($event.target as HTMLInputElement).value))"
+              @change="commitSliderSpeed(fan.name)"
+            />
+          </div>
 
-        <button
-          class="preset"
-          :class="{ selected: selectedValue === 'custom', custom: true }"
-          type="button"
-          :disabled="store.commandBusy"
-          @click="openCustomInput"
-        >
-          {{ customLabel }}
-        </button>
-      </div>
-
-      <div v-if="customInputOpen" class="manual-row">
-        <input
-          ref="customInput"
-          v-model.number="manualSpeed"
-          type="number"
-          min="0"
-          max="100"
-          step="5"
-          @keydown.enter.prevent="applyManualSpeed"
-        />
-        <button class="apply-button" type="button" :disabled="store.commandBusy" @click="applyManualSpeed">
-          Apply
-        </button>
+          <div class="slider-marks" aria-hidden="true">
+            <button
+              v-for="mark in snapPoints"
+              :key="mark"
+              class="mark"
+              :class="{
+                'edge-start': mark === 0,
+                'edge-end': mark === 100,
+              }"
+              type="button"
+              :style="{ left: markPosition(mark) }"
+              :disabled="store.commandBusy"
+              @click="setMarkedSpeed(fan.name, mark)"
+            >
+              <span class="tick"></span>
+              <span>{{ mark }}%</span>
+            </button>
+          </div>
+        </section>
       </div>
 
       <p v-if="store.commandError" class="error-message">{{ store.commandError }}</p>
@@ -185,9 +163,14 @@ const customLabel = computed(() => {
 }
 
 .panel-header,
-.manual-row {
+.section-header,
+.section-header strong {
   display: flex;
   align-items: center;
+}
+
+.panel-header,
+.section-header {
   justify-content: space-between;
   gap: 0.85rem;
 }
@@ -200,19 +183,32 @@ const customLabel = computed(() => {
   letter-spacing: 0.08em;
 }
 
-h2 {
+h2,
+h3,
+.panel-reading,
+.error-message {
   margin: 0;
+}
+
+h2 {
   font-size: 1.35rem;
 }
 
-.panel-reading {
-  margin: 0.35rem 0 0;
+h3 {
+  font-size: 1.05rem;
+}
+
+.panel-reading,
+.mark {
   color: #a9b2cf;
 }
 
+.panel-reading {
+  margin-top: 0.35rem;
+}
+
 .ghost-button,
-.preset,
-.apply-button {
+.mark {
   border: 0;
   border-radius: 999px;
   color: #f5f7ff;
@@ -224,78 +220,121 @@ h2 {
   background: rgba(255, 255, 255, 0.08);
 }
 
-.preset-row {
+.fan-list {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.65rem;
+  gap: 1rem;
   margin-top: 1rem;
 }
 
-.fan-selector-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.65rem;
-  margin-top: 1rem;
+.fan-section {
+  display: grid;
+  gap: 0.85rem;
+  padding: 1rem;
+  border: 1px solid rgba(112, 130, 168, 0.16);
+  border-radius: 1.25rem;
+  background: rgba(14, 18, 29, 0.96);
 }
 
-.fan-selector {
-  padding: 0.7rem 0.95rem;
-  border: 0;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  color: #f5f7ff;
-  cursor: pointer;
-}
-
-.fan-selector.selected {
-  background: rgba(82, 247, 209, 0.16);
+.section-header strong {
   color: #52f7d1;
-  box-shadow: inset 0 0 0 1px rgba(82, 247, 209, 0.55);
+  font-size: 1.1rem;
 }
 
-.preset {
-  min-width: 0;
-  padding: 0.75rem 0.5rem;
-  background: rgba(255, 255, 255, 0.08);
-  white-space: nowrap;
-  font-size: 0.95rem;
+.slider-shell {
+  position: relative;
+  padding-inline: 0.625rem;
 }
 
-.preset.selected {
-  background: rgba(82, 247, 209, 0.16);
-  color: #52f7d1;
-  box-shadow: inset 0 0 0 1px rgba(82, 247, 209, 0.55);
-}
-
-.preset.custom {
-  justify-self: stretch;
-  font-size: 0.86rem;
-}
-
-.manual-row {
-  margin-top: 0.9rem;
-}
-
-.manual-row input {
+.speed-slider {
   width: 100%;
-  min-width: 0;
-  padding: 0.85rem 0.95rem;
-  border: 1px solid rgba(122, 140, 180, 0.16);
-  border-radius: 0.95rem;
-  background: rgba(255, 255, 255, 0.05);
-  color: #f5f7ff;
+  margin: 0;
+  appearance: none;
+  background: transparent;
 }
 
-.apply-button {
-  padding: 0.85rem 1.15rem;
-  background: linear-gradient(135deg, #74ffe5, #42d6bf);
-  color: #08201c;
-  font-weight: 700;
-  flex-shrink: 0;
+.speed-slider::-webkit-slider-runnable-track {
+  height: 0.6rem;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    rgba(82, 247, 209, 0.9) 0%,
+    rgba(82, 247, 209, 0.9) var(--fill),
+    rgba(255, 255, 255, 0.1) var(--fill),
+    rgba(255, 255, 255, 0.1) 100%
+  );
+}
+
+.speed-slider::-moz-range-track {
+  height: 0.6rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.speed-slider::-moz-range-progress {
+  height: 0.6rem;
+  border-radius: 999px;
+  background: rgba(82, 247, 209, 0.9);
+}
+
+.speed-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: -0.325rem;
+  border: 0;
+  border-radius: 50%;
+  background: #f5fffd;
+  box-shadow: 0 0 0 0.25rem rgba(82, 247, 209, 0.16);
+}
+
+.speed-slider::-moz-range-thumb {
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 0;
+  border-radius: 50%;
+  background: #f5fffd;
+  box-shadow: 0 0 0 0.25rem rgba(82, 247, 209, 0.16);
+}
+
+.slider-marks {
+  position: relative;
+  height: 3.25rem;
+  padding-inline: 0.625rem;
+}
+
+.mark {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 0.4rem;
+  padding: 0.15rem 0;
+  background: transparent;
+  white-space: nowrap;
+}
+
+.mark.edge-start {
+  transform: translateX(0);
+}
+
+.mark.edge-end {
+  transform: translateX(-100%);
+}
+
+.mark:hover {
+  color: #52f7d1;
+}
+
+.tick {
+  width: 0.18rem;
+  height: 0.8rem;
+  border-radius: 999px;
+  background: rgba(82, 247, 209, 0.65);
 }
 
 .error-message {
-  margin: 1rem 0 0;
+  margin-top: 1rem;
   color: #ff7f91;
   font-size: 0.9rem;
 }
@@ -307,17 +346,12 @@ h2 {
     max-height: calc(100dvh - 3rem);
   }
 
-  .preset-row {
-    gap: 0.55rem;
+  .slider-marks {
+    padding-inline: 0.5rem;
   }
 
-  .preset {
-    padding: 0.72rem 0.35rem;
-    font-size: 0.88rem;
-  }
-
-  .preset.custom {
-    font-size: 0.8rem;
+  .mark {
+    font-size: 0.82rem;
   }
 }
 </style>
