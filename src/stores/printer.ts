@@ -406,6 +406,21 @@ export const usePrinterStore = defineStore('printer', () => {
     await runGcodeScript('M84', 'motors-off', 600)
   }
 
+  async function jogToolhead(axis: 'X' | 'Y' | 'Z', distance: number) {
+    const normalizedDistance = Number(distance.toFixed(3))
+
+    if (!Number.isFinite(normalizedDistance) || normalizedDistance === 0) {
+      return
+    }
+
+    const feedrate = axis === 'Z' ? 900 : 6000
+    await runGcodeScript(
+      `SAVE_GCODE_STATE NAME=SKIPPER_MOVE\nG91\nG0 ${axis}${normalizedDistance} F${feedrate}\nRESTORE_GCODE_STATE NAME=SKIPPER_MOVE`,
+      'move',
+      350,
+    )
+  }
+
   async function setFanSpeed(fanName: string, speedPercent: number) {
     const clampedSpeed = Math.min(Math.max(Math.round(speedPercent), 0), 100)
     const normalizedSpeed = (clampedSpeed / 100).toFixed(2)
@@ -483,6 +498,7 @@ export const usePrinterStore = defineStore('printer', () => {
     homeAllAxes,
     zTiltAdjust,
     disableMotors,
+    jogToolhead,
     setFanSpeed,
     getFanStatus,
   }

@@ -14,10 +14,10 @@ const emit = defineEmits<{
 }>()
 
 const baseActions = [
-  { title: 'Move', hint: 'Jog axes soon', accent: '#8c6cff' },
-  { title: 'Extrude', hint: 'Load / unload', accent: '#54d9ff' },
-  { title: 'Macros', hint: 'Custom actions', accent: '#5df3d2' },
-  { title: 'Console', hint: 'Read-only next', accent: '#e38cff' },
+  { title: 'Move', action: 'move', hint: 'Jog axes', accent: '#8c6cff', available: true, requiresHomed: true },
+  { title: 'Extrude', action: '', hint: 'Load / unload', accent: '#54d9ff', available: false },
+  { title: 'Macros', action: '', hint: 'Custom actions', accent: '#5df3d2', available: false },
+  { title: 'Console', action: '', hint: 'Read-only next', accent: '#e38cff', available: false },
 ]
 
 const machineActions = [
@@ -53,27 +53,39 @@ const machineActions = [
       </div>
     </article>
 
-    <article v-for="action in baseActions" :key="action.title" class="action-card">
+    <component
+      :is="action.available ? 'button' : 'article'"
+      v-for="action in baseActions"
+      :key="action.title"
+      class="action-card"
+      :class="{
+        'button-card': action.available,
+        disabled: (action.action === 'move' && motionCommandActive) || (action.requiresHomed && !isFullyHomed),
+      }"
+      :type="action.available ? 'button' : undefined"
+      :disabled="(action.action === 'move' && motionCommandActive) || (action.requiresHomed && !isFullyHomed)"
+      @click="action.available && emit('action', action.action)"
+    >
       <span class="accent" :style="{ background: action.accent }"></span>
       <strong>{{ action.title }}</strong>
       <p>{{ action.hint }}</p>
-      <small>Coming soon</small>
-    </article>
+      <small v-if="!action.available">Coming soon</small>
+    </component>
 
     <button
+      v-if="hasFan"
       class="action-card button-card"
       :class="{
-        disabled: !hasFan || motionCommandActive,
+        disabled: motionCommandActive,
         active: activeCommands.includes('fans') || recentCommand === 'fans',
       }"
       type="button"
-      :disabled="!hasFan || motionCommandActive || activeCommands.includes('fans')"
+      :disabled="motionCommandActive || activeCommands.includes('fans')"
       @click="emit('action', 'fans')"
     >
       <span class="accent" style="background: #52f7d1"></span>
       <strong>Fans</strong>
       <p>Cooling and chamber</p>
-      <small>{{ hasFan ? 'Available now' : 'No controllable fan detected' }}</small>
     </button>
   </section>
 </template>
