@@ -1,0 +1,139 @@
+export type AuthMode = 'none' | 'password' | 'apiKey'
+
+export interface ConnectionProfile {
+  name: string
+  host: string
+  port: number
+  useTls: boolean
+  authMode: AuthMode
+  username: string
+  password: string
+  apiKey: string
+}
+
+export interface AccessInfo {
+  default_source: string
+  available_sources: string[]
+  login_required: boolean
+  trusted: boolean
+}
+
+export interface LoginResponse {
+  username: string
+  token: string
+  refresh_token: string
+  source: string
+  action: string
+}
+
+export interface ServerInfo {
+  klippy_connected: boolean
+  klippy_state: string
+  moonraker_version: string
+  api_version_string: string
+  websocket_count: number
+  warnings: string[]
+}
+
+export interface PrinterInfo {
+  state: string
+  state_message: string
+  hostname: string
+  software_version: string
+  cpu_info: string
+}
+
+export interface MoonrakerTemperatureStore {
+  [key: string]: {
+    temperatures?: Array<number | null>
+    targets?: number[]
+    powers?: number[]
+    speeds?: number[]
+  }
+}
+
+export interface PrintMetadataThumbnail {
+  width: number
+  height: number
+  size: number
+  relative_path: string
+}
+
+export interface PrintMetadata {
+  filename?: string
+  estimated_time?: number
+  modified?: number
+  object_height?: number
+  layer_height?: number
+  first_layer_height?: number
+  filament_total?: number
+  filament_weight_total?: number
+  slicer?: string
+  slicer_version?: string
+  thumbnails?: PrintMetadataThumbnail[]
+}
+
+export interface PrinterObjectMap {
+  webhooks?: {
+    state?: string
+    state_message?: string
+  }
+  print_stats?: {
+    filename?: string
+    total_duration?: number
+    print_duration?: number
+    filament_used?: number
+    state?: string
+    message?: string
+    info?: {
+      total_layer?: number | null
+      current_layer?: number | null
+    }
+  }
+  virtual_sdcard?: {
+    file_path?: string | null
+    progress?: number
+    is_active?: boolean
+    file_position?: number
+    file_size?: number
+  }
+  display_status?: {
+    message?: string
+    progress?: number
+  }
+  toolhead?: {
+    position?: [number, number, number, number]
+    homed_axes?: string
+    extruder?: string
+  }
+  extruder?: {
+    temperature?: number
+    target?: number
+    power?: number
+    can_extrude?: boolean
+  }
+  heater_bed?: {
+    temperature?: number
+    target?: number
+    power?: number
+  }
+  fan?: {
+    speed?: number
+    rpm?: number | null
+  }
+  idle_timeout?: {
+    state?: string
+    printing_time?: number
+  }
+  [key: string]: unknown
+}
+
+export interface ObjectQueryResult {
+  eventtime: number
+  status: PrinterObjectMap
+}
+
+export interface NotificationMessage {
+  method: string
+  params?: unknown[]
+}

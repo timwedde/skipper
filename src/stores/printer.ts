@@ -1,0 +1,372 @@
+import { computed, ref } from 'vue'
+import { defineStore } from 'pinia'
+
+import { MoonrakerClient } from '../services/moonraker'
+import type {
+  AccessInfo,
+  ConnectionProfile,
+  MoonrakerTemperatureStore,
+  NotificationMessage,
+  PrintMetadata,
+  PrinterInfo,
+  PrinterObjectMap,
+  ServerInfo,
+} from '../types/moonraker'
+
+const STORAGE_KEY = 'skipper.connection-profile'
+
+const defaultProfile: ConnectionProfile = {
+  name: 'Voron 2.4',
+  host: '',
+  port: 7125,
+  useTls: false,
+  authMode: 'none',
+  username: '',
+  password: '',
+  apiKey: '',
+}
+
+const subscribedObjects: Record<string, string[] | null> = {
+  webhooks: null,
+  print_stats: null,
+  virtual_sdcard: null,
+  display_status: null,
+  toolhead: ['position', 'homed_axes', 'extruder'],
+  extruder: ['temperature', 'target', 'power', 'can_extrude'],
+  heater_bed: ['temperature', 'target', 'power'],
+  fan: ['speed', 'rpm'],
+  idle_timeout: ['state', 'printing_time'],
+}
+
+export const usePrinterStore = defineStore('printer', () => {
+  const profile = ref(loadProfile())
+  const isConnecting = ref(false)
+  const isConnected = ref(false)
+  const reconnectAttempt = ref(0)
+  const connectionError = ref('')
+  const accessInfo = ref<AccessInfo | null>(null)
+  const serverInfo = ref<ServerInfo | null>(null)
+  const printerInfo = ref<PrinterInfo | null>(null)
+  const objectNames = ref<string[]>([])
+  const status = ref<PrinterObjectMap>({})
+  const metadata = ref<PrintMetadata | null>(null)
+  const temperatureStore = ref<MoonrakerTemperatureStore>({})
+
+  let client: MoonrakerClient | null = null
+  let readyPollTimer: number | null = null
+  let reconnectTimer: number | null = null
+  let reconnectEnabled = true
+  let activeFilename = ''
+
+  const printerName = computed(() => profile.value.name || profile.value.host || 'Printer')
+  const connectionBadge = computed(() => {
+    if (isConnecting.value) {
+      return { label: 'Connecting', tone: 'warning' as const }
+    }
+    if (!isConnected.value) {
+      return { label: 'Offline', tone: 'danger' as const }
+    }
+    if (serverInfo.value?.klippy_state === 'ready') {
+      return { label: 'Online', tone: 'success' as const }
+    }
+    return { label: serverInfo.value?.klippy_state ?? 'Starting', tone: 'warning' as const }
+  })
+
+  const progress = computed(() => {
+    const displayProgress = status.value.display_status?.progress
+    const sdProgress = status.value.virtual_sdcard?.progress
+    return Math.max(displayProgress ?? sdProgress ?? 0, 0)
+  })
+
+  const currentFile = computed(() => status.value.print_stats?.filename || 'No file selected')
+  const printState = computed(() => status.value.print_stats?.state ?? status.value.webhooks?.state ?? 'offline')
+  const currentLayer = computed(() => status.value.print_stats?.info?.current_layer ?? null)
+  const totalLayer = computed(() => status.value.print_stats?.info?.total_layer ?? null)
+  const etaSeconds = computed(() => {
+    const estimatedTime = metadata.value?.estimated_time
+    const printDuration = status.value.print_stats?.print_duration ?? 0
+    const progressValue = progress.value
+
+    if (estimatedTime && estimatedTime > 0) {
+      return Math.max(estimatedTime - printDuration, 0)
+    }
+
+    if (progressValue > 0) {
+      return Math.max(printDuration / progressValue - printDuration, 0)
+    }
+
+    return 0
+  })
+
+  const hasBed = computed(() => objectNames.value.includes('heater_bed'))
+  const hasFan = computed(() => objectNames.value.includes('fan'))
+
+  async function connect(overrides?: ConnectionProfile) {
+    const nextProfile = overrides ? { ...overrides } : { ...profile.value }
+
+    disconnect(false)
+    reconnectEnabled = true
+    profile.value = nextProfile
+    saveProfile(nextProfile)
+    isConnecting.value = true
+    connectionError.value = ''
+    reconnectAttempt.value = 0
+
+    const nextClient = new MoonrakerClient(nextProfile)
+    nextClient.onNotification = handleNotification
+    nextClient.onClose = () => {
+      isConnected.value = false
+      if (reconnectEnabled) {
+        scheduleReconnect()
+      }
+    }
+    client = nextClient
+
+    try {
+      accessInfo.value = await nextClient.getAccessInfo()
+
+      if (nextProfile.authMode === 'password') {
+        await nextClient.login()
+      }
+
+      await nextClient.connectWebSocket()
+
+      isConnected.value = true
+      isConnecting.value = false
+
+      await refreshServerState()
+    } catch (error) {
+      isConnecting.value = false
+      isConnected.value = false
+      connectionError.value = error instanceof Error ? error.message : 'Unable to connect to printer'
+      scheduleReconnect()
+      throw error
+    }
+  }
+
+  function disconnect(clearError = true) {
+    reconnectEnabled = false
+    clearTimers()
+    client?.disconnect()
+    client = null
+    isConnected.value = false
+    isConnecting.value = false
+    serverInfo.value = null
+    printerInfo.value = null
+    objectNames.value = []
+    status.value = {}
+    metadata.value = null
+    temperatureStore.value = {}
+    activeFilename = ''
+    if (clearError) {
+      connectionError.value = ''
+    }
+  }
+
+  async function refreshServerState() {
+    if (!client) {
+      return
+    }
+
+    serverInfo.value = await client.getServerInfo()
+
+    if (serverInfo.value.klippy_state === 'ready') {
+      await initializePrinterData()
+      return
+    }
+
+    startReadyPolling()
+  }
+
+  async function initializePrinterData() {
+    if (!client) {
+      return
+    }
+
+    clearReadyPoll()
+    ;[printerInfo.value, objectNames.value, temperatureStore.value] = await Promise.all([
+      client.getPrinterInfo(),
+      client.listObjects(),
+      client.getTemperatureStore().catch(() => ({})),
+    ])
+
+    const initial = await client.subscribeToObjects(subscribedObjects)
+    mergeStatus(initial.status)
+    await syncMetadata()
+  }
+
+  async function syncMetadata() {
+    const filename = status.value.print_stats?.filename ?? ''
+    if (!filename) {
+      metadata.value = null
+      activeFilename = ''
+      return
+    }
+
+    if (filename === activeFilename && metadata.value) {
+      return
+    }
+
+    activeFilename = filename
+
+    try {
+      metadata.value = await client?.getMetadata(filename) ?? null
+    } catch {
+      metadata.value = null
+    }
+  }
+
+  function handleNotification(message: NotificationMessage) {
+    switch (message.method) {
+      case 'notify_status_update': {
+        const [changes] = message.params ?? []
+        if (changes && typeof changes === 'object') {
+          mergeStatus(changes as PrinterObjectMap)
+          void syncMetadata()
+        }
+        break
+      }
+      case 'notify_klippy_ready': {
+        void refreshServerState()
+        break
+      }
+      case 'notify_klippy_shutdown': {
+        if (serverInfo.value) {
+          serverInfo.value = { ...serverInfo.value, klippy_state: 'shutdown' }
+        }
+        break
+      }
+      case 'notify_klippy_disconnected': {
+        if (serverInfo.value) {
+          serverInfo.value = { ...serverInfo.value, klippy_state: 'disconnected', klippy_connected: false }
+        }
+        startReadyPolling()
+        break
+      }
+      default:
+        break
+    }
+  }
+
+  function mergeStatus(changes: PrinterObjectMap) {
+    const nextStatus: PrinterObjectMap = { ...status.value }
+
+    for (const [key, value] of Object.entries(changes)) {
+      const previous = nextStatus[key]
+      nextStatus[key] =
+        previous && typeof previous === 'object' && value && typeof value === 'object'
+          ? { ...(previous as Record<string, unknown>), ...(value as Record<string, unknown>) }
+          : value
+    }
+
+    status.value = nextStatus
+
+    const extruderTemp = nextStatus.extruder?.temperature
+    if (typeof extruderTemp === 'number') {
+      pushTemperaturePoint('extruder', extruderTemp)
+    }
+
+    const bedTemp = nextStatus.heater_bed?.temperature
+    if (typeof bedTemp === 'number') {
+      pushTemperaturePoint('heater_bed', bedTemp)
+    }
+  }
+
+  function pushTemperaturePoint(key: string, value: number) {
+    const existing = temperatureStore.value[key] ?? { temperatures: [] }
+    const history = [...(existing.temperatures ?? []), value].slice(-30)
+    temperatureStore.value = {
+      ...temperatureStore.value,
+      [key]: {
+        ...existing,
+        temperatures: history,
+      },
+    }
+  }
+
+  function startReadyPolling() {
+    clearReadyPoll()
+    readyPollTimer = window.setInterval(() => {
+      void refreshServerState().catch(() => undefined)
+    }, 2000)
+  }
+
+  function clearReadyPoll() {
+    if (readyPollTimer !== null) {
+      window.clearInterval(readyPollTimer)
+      readyPollTimer = null
+    }
+  }
+
+  function scheduleReconnect() {
+    clearReconnectTimer()
+    reconnectAttempt.value += 1
+    const delay = Math.min(1000 * 2 ** Math.min(reconnectAttempt.value, 4), 15000)
+    reconnectTimer = window.setTimeout(() => {
+      void connect().catch(() => undefined)
+    }, delay)
+  }
+
+  function clearReconnectTimer() {
+    if (reconnectTimer !== null) {
+      window.clearTimeout(reconnectTimer)
+      reconnectTimer = null
+    }
+  }
+
+  function clearTimers() {
+    clearReadyPoll()
+    clearReconnectTimer()
+  }
+
+  return {
+    profile,
+    isConnecting,
+    isConnected,
+    connectionError,
+    accessInfo,
+    serverInfo,
+    printerInfo,
+    objectNames,
+    status,
+    metadata,
+    temperatureStore,
+    printerName,
+    connectionBadge,
+    progress,
+    currentFile,
+    printState,
+    currentLayer,
+    totalLayer,
+    etaSeconds,
+    hasBed,
+    hasFan,
+    connect,
+    disconnect,
+    refreshServerState,
+  }
+})
+
+function loadProfile() {
+  const rawValue = window.localStorage.getItem(STORAGE_KEY)
+
+  if (!rawValue) {
+    return { ...defaultProfile }
+  }
+
+  try {
+    return { ...defaultProfile, ...(JSON.parse(rawValue) as Partial<ConnectionProfile>) }
+  } catch {
+    return { ...defaultProfile }
+  }
+}
+
+function saveProfile(profile: ConnectionProfile) {
+  const persistedProfile = {
+    ...profile,
+    password: '',
+    apiKey: '',
+  }
+
+  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(persistedProfile))
+}

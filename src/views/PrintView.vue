@@ -1,0 +1,183 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
+
+import ConnectionPanel from '../components/ConnectionPanel.vue'
+import QuickActionGrid from '../components/QuickActionGrid.vue'
+import StatusHero from '../components/StatusHero.vue'
+import TemperatureCard from '../components/TemperatureCard.vue'
+import { usePrinterStore } from '../stores/printer'
+
+const router = useRouter()
+const store = usePrinterStore()
+const isConnectionPanelOpen = ref(false)
+
+const etaLabel = computed(() => formatDuration(store.etaSeconds))
+const statusMessage = computed(
+  () => store.status.print_stats?.message || store.printerInfo?.state_message || '',
+)
+
+function openConnectionPanel() {
+  isConnectionPanelOpen.value = true
+}
+
+function formatDuration(totalSeconds: number) {
+  if (!totalSeconds) {
+    return 'Estimating'
+  }
+
+  const hours = Math.floor(totalSeconds / 3600)
+  const minutes = Math.floor((totalSeconds % 3600) / 60)
+
+  if (hours > 0) {
+    return `${hours}h ${minutes}m left`
+  }
+
+  return `${minutes}m left`
+}
+</script>
+
+<template>
+  <div class="print-view">
+    <header class="topbar">
+      <button class="topbar-button" type="button" @click="openConnectionPanel">≡</button>
+
+      <div class="printer-summary">
+        <p class="topbar-label">Printer</p>
+        <button class="printer-trigger" type="button" @click="openConnectionPanel">
+          {{ store.printerName }}
+        </button>
+      </div>
+
+      <div class="topbar-actions">
+        <span class="status-pill" :class="store.connectionBadge.tone">
+          {{ store.connectionBadge.label }}
+        </span>
+        <button class="topbar-button" type="button" @click="router.push('/settings')">⋯</button>
+      </div>
+    </header>
+
+    <StatusHero
+      :file-name="store.currentFile"
+      :state-label="store.printState"
+      :progress="store.progress"
+      :eta-label="etaLabel"
+      :current-layer="store.currentLayer"
+      :total-layer="store.totalLayer"
+      :status-message="statusMessage"
+    />
+
+    <section class="section-grid">
+      <TemperatureCard
+        title="Extruder"
+        color="#ff5d68"
+        :current="store.status.extruder?.temperature"
+        :target="store.status.extruder?.target"
+        :history="store.temperatureStore.extruder?.temperatures"
+      />
+
+      <TemperatureCard
+        v-if="store.hasBed"
+        title="Heater Bed"
+        color="#46a7ff"
+        :current="store.status.heater_bed?.temperature"
+        :target="store.status.heater_bed?.target"
+        :history="store.temperatureStore.heater_bed?.temperatures"
+      />
+    </section>
+
+    <QuickActionGrid :has-fan="store.hasFan" />
+
+    <ConnectionPanel :open="isConnectionPanelOpen" @close="isConnectionPanelOpen = false" />
+  </div>
+</template>
+
+<style scoped>
+.print-view {
+  display: grid;
+  gap: 1rem;
+}
+
+.topbar,
+.topbar-actions {
+  display: flex;
+  align-items: center;
+}
+
+.topbar {
+  justify-content: space-between;
+  gap: 0.9rem;
+}
+
+.topbar-button,
+.printer-trigger {
+  border: 0;
+  background: rgba(255, 255, 255, 0.08);
+  color: #f5f7ff;
+}
+
+.topbar-button {
+  width: 2.8rem;
+  height: 2.8rem;
+  border-radius: 999px;
+  font-size: 1.2rem;
+}
+
+.printer-summary {
+  flex: 1;
+  min-width: 0;
+}
+
+.topbar-label {
+  margin: 0;
+  color: #7c88a9;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.printer-trigger {
+  margin-top: 0.15rem;
+  padding: 0;
+  background: transparent;
+  font-size: 1.8rem;
+  font-weight: 700;
+  text-align: left;
+}
+
+.topbar-actions {
+  gap: 0.7rem;
+}
+
+.status-pill {
+  padding: 0.7rem 1rem;
+  border-radius: 999px;
+  font-weight: 700;
+}
+
+.status-pill.success {
+  background: rgba(50, 222, 97, 0.14);
+  color: #5af182;
+}
+
+.status-pill.warning {
+  background: rgba(255, 190, 73, 0.14);
+  color: #ffd068;
+}
+
+.status-pill.danger {
+  background: rgba(255, 90, 109, 0.14);
+  color: #ff8495;
+}
+
+.section-grid {
+  display: grid;
+  gap: 0.9rem;
+}
+
+@media (min-width: 720px) {
+  .section-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+</style>

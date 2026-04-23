@@ -1,0 +1,272 @@
+import type {
+  AccessInfo,
+  ConnectionProfile,
+  LoginResponse,
+  MoonrakerTemperatureStore,
+  NotificationMessage,
+  ObjectQueryResult,
+  PrintMetadata,
+  PrinterInfo,
+  ServerInfo,
+} from '../types/moonraker'
+
+interface JsonRpcRequest {
+  jsonrpc: '2.0'
+  method: string
+  params?: Record<string, unknown>
+  id: number
+}
+
+interface JsonRpcSuccess<T> {
+  jsonrpc: '2.0'
+  result: T
+  id: number
+}
+
+interface JsonRpcError {
+  jsonrpc: '2.0'
+  error: {
+    code: number
+    message: string
+  }
+  id: number | null
+}
+
+type PendingRequest = {
+  resolve: (value: unknown) => void
+  reject: (reason?: unknown) => void
+}
+
+export class MoonrakerClient {
+  private profile: ConnectionProfile
+  private accessToken: string | null = null
+  private socket: WebSocket | null = null
+  private requestId = 1
+  private pending = new Map<number, PendingRequest>()
+
+  onNotification?: (message: NotificationMessage) => void
+  onClose?: () => void
+
+  constructor(profile: ConnectionProfile) {
+    this.profile = profile
+  }
+
+  setProfile(profile: ConnectionProfile) {
+    this.profile = profile
+  }
+
+  async getAccessInfo() {
+    return this.httpGet<AccessInfo>('/access/info')
+  }
+
+  async login() {
+    const payload = await this.httpPost<LoginResponse>('/access/login', {
+      username: this.profile.username,
+      password: this.profile.password,
+      source: 'moonraker',
+    })
+    this.accessToken = payload.token
+    return payload
+  }
+
+  async connectWebSocket() {
+    if (this.socket && this.socket.readyState === WebSocket.OPEN) {
+      return
+    }
+
+    const url = this.buildWebSocketUrl('/websocket')
+    await new Promise<void>((resolve, reject) => {
+      const socket = new WebSocket(url)
+      let settled = false
+
+      socket.addEventListener('open', () => {
+        this.socket = socket
+        settled = true
+        resolve()
+      })
+
+      socket.addEventListener('error', () => {
+        if (!settled) {
+          settled = true
+          reject(new Error('Unable to connect to Moonraker websocket'))
+        }
+      })
+
+      socket.addEventListener('close', () => {
+        this.socket = null
+        this.rejectPending(new Error('Moonraker websocket closed'))
+        this.onClose?.()
+      })
+
+      socket.addEventListener('message', (event) => {
+        this.handleSocketMessage(event.data)
+      })
+    })
+
+    await this.call('server.connection.identify', {
+      client_name: 'Skipper',
+      version: '0.1.0',
+      type: 'web',
+      url: 'https://github.com/cobaltcore/skipper',
+      access_token: this.accessToken ?? undefined,
+      api_key: this.profile.authMode === 'apiKey' ? this.profile.apiKey : undefined,
+    })
+  }
+
+  async getServerInfo() {
+    return this.call<ServerInfo>('server.info')
+  }
+
+  async getPrinterInfo() {
+    return this.httpGet<PrinterInfo>('/printer/info')
+  }
+
+  async listObjects() {
+    const result = await this.httpGet<{ objects: string[] }>('/printer/objects/list')
+    return result.objects
+  }
+
+  async subscribeToObjects(objects: Record<string, string[] | null>) {
+    return this.call<ObjectQueryResult>('printer.objects.subscribe', { objects })
+  }
+
+  async queryObjects(objects: Record<string, string[] | null>) {
+    return this.httpPost<ObjectQueryResult>('/printer/objects/query', { objects })
+  }
+
+  async getTemperatureStore() {
+    return this.httpGet<MoonrakerTemperatureStore>('/server/temperature_store?include_monitors=false')
+  }
+
+  async getMetadata(filename: string) {
+    return this.httpGet<PrintMetadata>(`/server/files/metadata?filename=${encodeURIComponent(filename)}`)
+  }
+
+  disconnect() {
+    this.socket?.close()
+    this.socket = null
+    this.rejectPending(new Error('Moonraker connection closed'))
+  }
+
+  private async call<T>(method: string, params?: Record<string, unknown>) {
+    if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
+      throw new Error('Moonraker websocket is not connected')
+    }
+
+    const id = this.requestId++
+    const request: JsonRpcRequest = {
+      jsonrpc: '2.0',
+      method,
+      id,
+    }
+
+    if (params && Object.keys(params).length > 0) {
+      request.params = params
+    }
+
+    const response = await new Promise<T>((resolve, reject) => {
+      this.pending.set(id, {
+        resolve: (value) => resolve(value as T),
+        reject,
+      })
+      this.socket?.send(JSON.stringify(request))
+    })
+
+    return response
+  }
+
+  private async httpGet<T>(path: string) {
+    const response = await fetch(this.buildHttpUrl(path), {
+      headers: this.buildHeaders(),
+    })
+
+    return this.unwrapHttpResult<T>(response)
+  }
+
+  private async httpPost<T>(path: string, body: Record<string, unknown>) {
+    const response = await fetch(this.buildHttpUrl(path), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...this.buildHeaders(),
+      },
+      body: JSON.stringify(body),
+    })
+
+    return this.unwrapHttpResult<T>(response)
+  }
+
+  private buildHeaders() {
+    const headers: Record<string, string> = {}
+
+    if (this.profile.authMode === 'apiKey' && this.profile.apiKey) {
+      headers['X-Api-Key'] = this.profile.apiKey
+    }
+
+    if (this.accessToken) {
+      headers.Authorization = `Bearer ${this.accessToken}`
+    }
+
+    return headers
+  }
+
+  private async unwrapHttpResult<T>(response: Response) {
+    const payload = (await response.json()) as { result?: T; error?: { message?: string } }
+
+    if (!response.ok) {
+      throw new Error(payload.error?.message ?? `Moonraker request failed with ${response.status}`)
+    }
+
+    if (!('result' in payload)) {
+      throw new Error('Moonraker response did not include a result payload')
+    }
+
+    return payload.result as T
+  }
+
+  private handleSocketMessage(rawData: string) {
+    const message = JSON.parse(rawData) as JsonRpcSuccess<unknown> | JsonRpcError | NotificationMessage
+
+    if ('id' in message && message.id !== undefined) {
+      if (typeof message.id !== 'number') {
+        return
+      }
+
+      const pending = this.pending.get(message.id)
+      if (!pending) {
+        return
+      }
+
+      this.pending.delete(message.id)
+
+      if ('error' in message) {
+        pending.reject(new Error(message.error.message))
+        return
+      }
+
+      pending.resolve(message.result)
+      return
+    }
+
+    if ('method' in message) {
+      this.onNotification?.(message)
+    }
+  }
+
+  private rejectPending(reason: Error) {
+    for (const pending of this.pending.values()) {
+      pending.reject(reason)
+    }
+    this.pending.clear()
+  }
+
+  private buildHttpUrl(path: string) {
+    const protocol = this.profile.useTls ? 'https' : 'http'
+    return `${protocol}://${this.profile.host}:${this.profile.port}${path}`
+  }
+
+  private buildWebSocketUrl(path: string) {
+    const protocol = this.profile.useTls ? 'wss' : 'ws'
+    return `${protocol}://${this.profile.host}:${this.profile.port}${path}`
+  }
+}
