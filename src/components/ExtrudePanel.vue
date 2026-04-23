@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { usePrinterStore } from '../stores/printer'
 
 const MIN_EXTRUDE_TEMPERATURE = 180
+const DEFAULT_EXTRUDE_TEMPERATURE = 200
 const MIN_EXTRUDE_DISABLE_TEMPERATURE = 170
 const FILAMENT_DIAMETER_MM = 1.75
 const FILAMENT_CROSS_SECTION_MM2 = Math.PI * (FILAMENT_DIAMETER_MM / 2) ** 2
@@ -18,9 +19,9 @@ const emit = defineEmits<{
 
 const store = usePrinterStore()
 
-const feedRate = ref(2)
-const volumeRate = ref(feedRateToVolumeRate(2))
-const length = ref(10)
+const feedRate = ref(10)
+const volumeRate = ref(feedRateToVolumeRate(10))
+const length = ref(20)
 const extrusionReady = ref(false)
 const activeDirection = ref<'extrude' | 'retract' | null>(null)
 const recentDirection = ref<'extrude' | 'retract' | null>(null)
@@ -42,9 +43,9 @@ watch(
       return
     }
 
-    feedRate.value = 2
+    feedRate.value = 10
     volumeRate.value = feedRateToVolumeRate(feedRate.value)
-    length.value = 10
+    length.value = 20
     extrusionReady.value = currentTemperature.value >= MIN_EXTRUDE_TEMPERATURE
   },
 )
@@ -91,7 +92,7 @@ function normalizeVolumeRate() {
 }
 
 async function heatToExtrudeTemperature() {
-  await store.setExtruderTemperature(MIN_EXTRUDE_TEMPERATURE)
+  await store.setExtruderTemperature(DEFAULT_EXTRUDE_TEMPERATURE)
 }
 
 async function runExtrusion(direction: 'extrude' | 'retract') {
@@ -241,7 +242,7 @@ function volumeRateToFeedRate(value: number) {
         :disabled="store.activeCommands.includes('heat')"
         @click="heatToExtrudeTemperature"
       >
-        Heat to {{ MIN_EXTRUDE_TEMPERATURE }}°C
+        Heat to {{ DEFAULT_EXTRUDE_TEMPERATURE }}°C
       </button>
       <p v-else-if="!extrusionReady" class="disabled-message">
         Waiting for the hotend to reach extrusion temperature.
