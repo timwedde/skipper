@@ -1,45 +1,45 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
-import { RouterView, useRoute, useRouter } from 'vue-router'
+import { computed, watch } from "vue";
+import { RouterView, useRoute, useRouter } from "vue-router";
 
-import BottomNav from '../components/BottomNav.vue'
-import { usePrinterStore } from '../stores/printer'
+import BottomNav from "../components/BottomNav.vue";
+import { usePrinterStore } from "../stores/printer";
 
-const route = useRoute()
-const router = useRouter()
-const store = usePrinterStore()
+const route = useRoute();
+const router = useRouter();
+const store = usePrinterStore();
 
-const isPrinterActive = computed(() => typeof route.params.printerId === 'string')
+const isPrinterActive = computed(() => typeof route.params.printerId === "string");
 
 watch(
   () => route.params.printerId,
   (printerId) => {
-    if (typeof printerId !== 'string') {
-      return
+    if (typeof printerId !== "string") {
+      return;
     }
 
     void store.activatePrinter(printerId).then((activated) => {
       if (!activated) {
-        void router.replace('/printers')
+        void router.replace("/printers");
       }
-    })
+    });
   },
   { immediate: true },
-)
+);
 
 watch(
   [() => route.name, () => route.params.printerId, () => store.printerName],
   ([routeName, printerId, printerName]) => {
     if (printerId && printerName) {
-      document.title = `${printerName} - Skipper`
-    } else if (routeName === 'printers') {
-      document.title = 'Skipper'
+      document.title = `${printerName} - Skipper`;
+    } else if (routeName === "printers") {
+      document.title = "Skipper";
     } else {
-      document.title = 'Skipper'
+      document.title = "Skipper";
     }
   },
   { immediate: true },
-)
+);
 </script>
 
 <template>

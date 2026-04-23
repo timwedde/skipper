@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import ConnectionPanel from '../components/ConnectionPanel.vue'
@@ -12,17 +12,18 @@ import QuickActionGrid from '../components/QuickActionGrid.vue'
 import ShutdownPanel from '../components/ShutdownPanel.vue'
 import StatusHero from '../components/StatusHero.vue'
 import TemperatureCard from '../components/TemperatureCard.vue'
+import { useFullscreen } from '../composables/useFullscreen'
 import { usePrinterStore } from '../stores/printer'
 
 const store = usePrinterStore()
 const router = useRouter()
+const { isFullscreen, toggle: toggleFullscreen } = useFullscreen()
 const isConnectionPanelOpen = ref(false)
 const activeHeater = ref<'extruder' | 'heater_bed' | null>(null)
 const isCoolingPanelOpen = ref(false)
 const isExtrudePanelOpen = ref(false)
 const isMovePanelOpen = ref(false)
 const isShutdownPanelOpen = ref(false)
-const isFullscreen = ref(false)
 
 const etaLabel = computed(() => formatDuration(store.etaSeconds))
 const statusMessage = computed(
@@ -80,32 +81,6 @@ function handleAction(action: string) {
     void store.disableMotors()
   }
 }
-
-async function toggleFullscreen() {
-  if (!document.fullscreenEnabled) {
-    return
-  }
-
-  if (document.fullscreenElement) {
-    await document.exitFullscreen()
-    return
-  }
-
-  await document.documentElement.requestFullscreen()
-}
-
-function syncFullscreenState() {
-  isFullscreen.value = document.fullscreenElement !== null
-}
-
-onMounted(() => {
-  syncFullscreenState()
-  document.addEventListener('fullscreenchange', syncFullscreenState)
-})
-
-onUnmounted(() => {
-  document.removeEventListener('fullscreenchange', syncFullscreenState)
-})
 
 function formatDuration(totalSeconds: number) {
   if (!totalSeconds) {

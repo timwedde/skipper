@@ -3,14 +3,15 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 
 import ConnectionPanel from "../components/ConnectionPanel.vue";
+import { useFullscreen } from "../composables/useFullscreen";
 import { MoonrakerClient } from "../services/moonraker";
 import { usePrinterStore } from "../stores/printer";
 import type { ConnectionProfile, PrinterObjectMap } from "../types/moonraker";
 
 const router = useRouter();
 const store = usePrinterStore();
+const { isFullscreen, toggle: toggleFullscreen } = useFullscreen();
 const isConnectionPanelOpen = ref(false);
-const isFullscreen = ref(false);
 const overviewState = ref<Record<string, PrinterOverviewState>>({});
 let refreshTimer: number | null = null;
 
@@ -64,7 +65,6 @@ onMounted(() => {
   refreshTimer = window.setInterval(() => {
     void refreshOverviewStates();
   }, 15000);
-  document.addEventListener("fullscreenchange", syncFullscreenState);
 });
 
 onBeforeUnmount(() => {
@@ -72,25 +72,7 @@ onBeforeUnmount(() => {
     window.clearInterval(refreshTimer);
     refreshTimer = null;
   }
-  document.removeEventListener("fullscreenchange", syncFullscreenState);
 });
-
-async function toggleFullscreen() {
-  if (!document.fullscreenEnabled) {
-    return;
-  }
-
-  if (document.fullscreenElement) {
-    await document.exitFullscreen();
-    return;
-  }
-
-  await document.documentElement.requestFullscreen();
-}
-
-function syncFullscreenState() {
-  isFullscreen.value = document.fullscreenElement !== null;
-}
 
 function openPrinter(printerId: string) {
   void router.push(`/printer/${printerId}/print`);
@@ -277,7 +259,7 @@ type PrinterOverviewState = {
       </button>
 
       <button
-        class="topbar-button"
+        class="topbar-button add-printer"
         type="button"
         @click="isConnectionPanelOpen = true"
         aria-label="Add printer"
@@ -473,6 +455,11 @@ h1 {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+
+.topbar-button.add-printer {
+  background: rgba(71, 211, 94, 0.14);
+  color: #47d35e;
 }
 
 .printer-list {
