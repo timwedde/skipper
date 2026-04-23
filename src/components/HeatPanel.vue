@@ -167,8 +167,9 @@ const customLabel = computed(() => {
   inset: 0;
   z-index: 35;
   display: grid;
-  align-items: end;
-  padding: 1rem;
+  place-items: center;
+  overflow-y: auto;
+  padding: max(1rem, env(safe-area-inset-top, 0px)) 1rem max(1rem, env(safe-area-inset-bottom, 0px));
   background: rgba(2, 4, 10, 0.72);
 }
 
@@ -176,6 +177,8 @@ const customLabel = computed(() => {
   width: min(100%, 44rem);
   margin: 0 auto;
   padding: 1.25rem;
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
   border: 1px solid rgba(122, 140, 180, 0.22);
   border-radius: 1.5rem;
   background: linear-gradient(180deg, rgba(19, 24, 38, 0.98), rgba(10, 13, 22, 0.98));
@@ -247,6 +250,7 @@ h2 {
 
 .preset.custom {
   justify-self: stretch;
+  font-size: 0.86rem;
 }
 
 .manual-row input {
@@ -277,9 +281,28 @@ h2 {
   font-size: 0.9rem;
 }
 
-@media (min-width: 720px) {
+@media (max-width: 719px) {
   .backdrop {
-    align-items: center;
+    place-items: center;
+  }
+
+  .panel {
+    padding: 1rem;
+    border-radius: 1.25rem;
+    max-height: calc(100dvh - 3rem);
+  }
+
+  .preset-row {
+    gap: 0.55rem;
+  }
+
+  .preset {
+    padding: 0.72rem 0.35rem;
+    font-size: 0.88rem;
+  }
+
+  .preset.custom {
+    font-size: 0.8rem;
   }
 }
 </style>

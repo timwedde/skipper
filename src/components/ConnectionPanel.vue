@@ -121,8 +121,9 @@ async function submit() {
   inset: 0;
   z-index: 30;
   display: grid;
-  align-items: end;
-  padding: 1rem;
+  place-items: center;
+  overflow-y: auto;
+  padding: max(1rem, env(safe-area-inset-top, 0px)) 1rem max(1rem, env(safe-area-inset-bottom, 0px));
   background: rgba(2, 4, 10, 0.72);
 }
 
@@ -130,6 +131,8 @@ async function submit() {
   width: min(100%, 38rem);
   margin: 0 auto;
   padding: 1.25rem;
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
   border: 1px solid rgba(122, 140, 180, 0.22);
   border-radius: 1.5rem;
   background: linear-gradient(180deg, rgba(19, 24, 38, 0.98), rgba(10, 13, 22, 0.98));
@@ -192,6 +195,10 @@ select {
   flex: 1;
 }
 
+.row {
+  flex-wrap: wrap;
+}
+
 .toggle {
   display: flex;
   align-items: center;
@@ -235,9 +242,20 @@ select {
   font-size: 0.9rem;
 }
 
-@media (min-width: 720px) {
+@media (max-width: 719px) {
   .backdrop {
-    align-items: center;
+    place-items: start center;
+    padding-top: calc(max(1rem, env(safe-area-inset-top, 0px)) + 1rem);
+  }
+
+  .panel {
+    padding: 1rem;
+    border-radius: 1.25rem;
+    max-height: calc(100dvh - 3rem);
+  }
+
+  .two-up > * {
+    min-width: 100%;
   }
 }
 </style>
