@@ -36,7 +36,9 @@ let thumbnailRequestId = 0
 
 const etaLabel = computed(() => formatDuration(store.etaSeconds))
 const estimatedCompletionLabel = computed(() => formatEstimatedCompletion(store.etaSeconds))
-const showEta = computed(() => store.isPrinting || store.isPaused || store.isQueueStarting)
+const showPrintMetrics = computed(
+  () => store.isQueueStarting || store.isPaused || store.status.virtual_sdcard?.is_active === true,
+)
 const statusMessage = computed(
   () => store.status.print_stats?.message || store.printerInfo?.state_message || '',
 )
@@ -333,7 +335,7 @@ function resolveRelativePath(basePath: string, relativePath: string) {
         :file-name="store.currentFile"
         :state-label="store.printState"
         :progress="store.progress"
-        :show-eta="showEta"
+        :show-print-metrics="showPrintMetrics"
         :eta-label="etaLabel"
         :estimated-completion-label="estimatedCompletionLabel"
         :current-layer="store.currentLayer"

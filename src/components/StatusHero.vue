@@ -3,7 +3,7 @@ defineProps<{
   fileName: string
   stateLabel: string
   progress: number
-  showEta: boolean
+  showPrintMetrics: boolean
   etaLabel: string
   estimatedCompletionLabel: string
   currentLayer: number | null
@@ -35,8 +35,11 @@ defineProps<{
         <strong>{{ Math.round(progress * 100) }}%</strong>
       </div>
 
-      <div class="metrics">
-        <div v-if="showEta">
+      <div
+        v-if="showPrintMetrics && (etaLabel !== 'Estimating' || currentLayer !== null)"
+        class="metrics"
+      >
+        <div v-if="etaLabel !== 'Estimating'">
           <span class="metric-label">ETA</span>
           <strong>{{ etaLabel }}</strong>
           <span class="metric-subvalue">
@@ -48,12 +51,11 @@ defineProps<{
           </span>
         </div>
 
-        <div v-if="showEta">
+        <div v-if="currentLayer !== null">
           <span class="metric-label">Layers</span>
           <strong v-if="currentLayer !== null">
             {{ currentLayer }}<template v-if="totalLayer !== null"> / {{ totalLayer }}</template>
           </strong>
-          <strong v-else>Unavailable</strong>
         </div>
       </div>
     </div>

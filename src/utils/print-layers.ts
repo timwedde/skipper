@@ -57,6 +57,11 @@ function shouldTreatCurrentLayerAsStartupValue(
   )
 }
 
+function hasActiveLayerState(status: PrinterObjectMap | null | undefined) {
+  const printState = status?.print_stats?.state
+  return status?.virtual_sdcard?.is_active === true || printState === 'paused'
+}
+
 function deriveTotalLayer(metadata: PrintMetadata | null | undefined) {
   const layerMetadata = getLayerDerivationMetadata(metadata)
   if (!layerMetadata) {
@@ -75,7 +80,7 @@ export function resolveTotalLayer(
   metadata: PrintMetadata | null | undefined,
 ) {
   const macroTotalLayer = status?.print_stats?.info?.total_layer
-  if (isFiniteNumber(macroTotalLayer) && macroTotalLayer > 0) {
+  if (hasActiveLayerState(status) && isFiniteNumber(macroTotalLayer) && macroTotalLayer > 0) {
     return macroTotalLayer
   }
 
@@ -91,7 +96,7 @@ export function resolveCurrentLayer(
   metadata: PrintMetadata | null | undefined,
 ) {
   const macroCurrentLayer = status?.print_stats?.info?.current_layer
-  if (isFiniteNumber(macroCurrentLayer) && macroCurrentLayer > 0) {
+  if (hasActiveLayerState(status) && isFiniteNumber(macroCurrentLayer) && macroCurrentLayer > 0) {
     if (shouldTreatCurrentLayerAsStartupValue(macroCurrentLayer, status)) {
       return 1
     }

@@ -459,8 +459,7 @@ export const usePrinterStore = defineStore('printer', () => {
   async function syncMetadata() {
     const filename = status.value.print_stats?.filename ?? ''
     if (!filename) {
-      metadata.value = null
-      activeFilename = ''
+      resetDerivedPrintState()
       return
     }
 
@@ -474,6 +473,23 @@ export const usePrinterStore = defineStore('printer', () => {
       metadata.value = (await client?.getMetadata(filename)) ?? null
     } catch {
       metadata.value = null
+    }
+  }
+
+  function resetDerivedPrintState() {
+    metadata.value = null
+    activeFilename = ''
+
+    if (!status.value.print_stats?.info) {
+      return
+    }
+
+    status.value = {
+      ...status.value,
+      print_stats: {
+        ...status.value.print_stats,
+        info: undefined,
+      },
     }
   }
 
@@ -838,6 +854,8 @@ export const usePrinterStore = defineStore('printer', () => {
     return runClientCommand(
       'print-start',
       async (nextClient) => {
+        resetDerivedPrintState()
+
         if (!isFullyHomed.value) {
           await nextClient.runGcodeScript('G28')
         }
