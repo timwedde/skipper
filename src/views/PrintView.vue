@@ -214,6 +214,7 @@ function formatEstimatedCompletion(totalSeconds: number) {
 
   return new Intl.DateTimeFormat(undefined, {
     ...(isSameDay ? {} : { dateStyle: 'medium' }),
+    hour12: false,
     timeStyle: 'short',
   }).format(completionDate)
 }
