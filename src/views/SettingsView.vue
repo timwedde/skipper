@@ -54,7 +54,11 @@ const isConnectionPanelOpen = ref(false)
       </button>
     </article>
 
-    <ConnectionPanel :open="isConnectionPanelOpen" @close="isConnectionPanelOpen = false" />
+    <ConnectionPanel
+      :open="isConnectionPanelOpen"
+      :printer-id="store.activePrinterId"
+      @close="isConnectionPanelOpen = false"
+    />
   </section>
 </template>
 

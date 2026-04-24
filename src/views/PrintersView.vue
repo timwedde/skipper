@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import ConnectionPanel from '../components/ConnectionPanel.vue'
 import { useFullscreen } from '../composables/useFullscreen'
@@ -9,9 +9,13 @@ import { usePrinterStore } from '../stores/printer'
 import type { ConnectionProfile, PrinterObjectMap } from '../types/moonraker'
 
 const router = useRouter()
+const route = useRoute()
 const store = usePrinterStore()
 const { isFullscreen, toggle: toggleFullscreen } = useFullscreen()
+const isEditMode = ref(false)
 const isConnectionPanelOpen = ref(false)
+const editingPrinterId = ref<string | null>(null)
+const pendingRemovalPrinterId = ref<string | null>(null)
 const overviewState = ref<Record<string, PrinterOverviewState>>({})
 let refreshTimer: number | null = null
 
@@ -55,7 +59,13 @@ const printerCards = computed(() =>
 )
 
 watch(
-  () => store.printers.map((printer) => printer.id).join('|'),
+  () =>
+    JSON.stringify(
+      store.printers.map((printer) => ({
+        id: printer.id,
+        profile: printer.profile,
+      })),
+    ),
   () => {
     void refreshOverviewStates()
   },
@@ -76,7 +86,7 @@ onBeforeUnmount(() => {
 })
 
 function openPrinter(printerId: string, canOpen: boolean) {
-  if (!canOpen) {
+  if (isEditMode.value || !canOpen) {
     return
   }
 
@@ -84,8 +94,72 @@ function openPrinter(printerId: string, canOpen: boolean) {
 }
 
 function handleSaved(printerId: string) {
-  void router.push(`/printer/${printerId}/print`)
+  isConnectionPanelOpen.value = false
+  editingPrinterId.value = null
+  void refreshOverviewStateForPrinter(printerId)
 }
+
+function openAddPrinterPanel() {
+  editingPrinterId.value = null
+  isConnectionPanelOpen.value = true
+}
+
+function openEditPrinterPanel(printerId: string) {
+  editingPrinterId.value = printerId
+  isConnectionPanelOpen.value = true
+}
+
+function closeConnectionPanel() {
+  isConnectionPanelOpen.value = false
+  editingPrinterId.value = null
+}
+
+function handleConnectionActionClick(event: MouseEvent, action: () => void) {
+  event.stopPropagation()
+  action()
+}
+
+function toggleEditMode() {
+  isEditMode.value = !isEditMode.value
+  if (!isEditMode.value) {
+    pendingRemovalPrinterId.value = null
+  }
+}
+
+function requestRemoval(printerId: string) {
+  pendingRemovalPrinterId.value = printerId
+}
+
+function cancelRemoval() {
+  pendingRemovalPrinterId.value = null
+}
+
+async function confirmRemoval(printerId: string) {
+  const { removed, removedWasActive } = store.removePrinter(printerId)
+
+  if (!removed) {
+    pendingRemovalPrinterId.value = null
+    return
+  }
+
+  const nextState = { ...overviewState.value }
+  delete nextState[printerId]
+  overviewState.value = nextState
+  pendingRemovalPrinterId.value = null
+
+  if (removedWasActive && typeof route.params.printerId === 'string') {
+    await router.replace('/printers')
+  }
+}
+
+const pendingRemovalPrinterName = computed(() => {
+  if (!pendingRemovalPrinterId.value) {
+    return ''
+  }
+
+  const printer = store.printers.find((entry) => entry.id === pendingRemovalPrinterId.value)
+  return printer?.profile.name || printer?.profile.host || 'this printer'
+})
 
 function getPrinterStatus(state: PrinterOverviewState | null) {
   if (!state?.reachable) {
@@ -118,6 +192,23 @@ async function refreshOverviewStates() {
   )
 
   overviewState.value = Object.fromEntries(entries)
+}
+
+async function refreshOverviewStateForPrinter(printerId: string) {
+  const printer = store.printers.find((entry) => entry.id === printerId)
+
+  if (!printer) {
+    const nextState = { ...overviewState.value }
+    delete nextState[printerId]
+    overviewState.value = nextState
+    return
+  }
+
+  const state = await probePrinter(printer.profile)
+  overviewState.value = {
+    ...overviewState.value,
+    [printerId]: state,
+  }
 }
 
 async function probePrinter(profile: ConnectionProfile): Promise<PrinterOverviewState> {
@@ -259,31 +350,54 @@ type PrinterOverviewState = {
         </svg>
       </button>
 
-      <button
-        class="topbar-button add-printer"
-        type="button"
-        @click="isConnectionPanelOpen = true"
-        aria-label="Add printer"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 5v14" />
-          <path d="M5 12h14" />
-        </svg>
-      </button>
+      <div class="topbar-actions">
+        <button
+          v-if="isEditMode"
+          class="topbar-button add-printer"
+          type="button"
+          @click="openAddPrinterPanel"
+          aria-label="Add printer"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 5v14" />
+            <path d="M5 12h14" />
+          </svg>
+        </button>
+
+        <button class="topbar-button edit-toggle" type="button" @click="toggleEditMode">
+          {{ isEditMode ? 'Done' : 'Edit' }}
+        </button>
+      </div>
     </header>
 
     <section v-if="printerCards.length > 0" class="printer-list">
-      <button
+      <article
         v-for="printer in printerCards"
         :key="printer.id"
         class="printer-card"
-        :class="[`tone-${printer.statusTone}`, { active: printer.active }]"
-        type="button"
-        :disabled="!printer.canOpen"
+        :class="[`tone-${printer.statusTone}`, { active: printer.active, editing: isEditMode }]"
         @click="openPrinter(printer.id, printer.canOpen)"
+        @keydown.enter="openPrinter(printer.id, printer.canOpen)"
+        @keydown.space.prevent="openPrinter(printer.id, printer.canOpen)"
+        :tabindex="printer.canOpen ? 0 : -1"
+        :aria-disabled="!printer.canOpen"
+        role="button"
       >
-        <div class="media-shell" aria-hidden="true">
-          <div class="media-badge">{{ printer.name.slice(0, 1).toUpperCase() }}</div>
+        <div class="media-shell" :class="{ 'edit-surface': isEditMode }">
+          <button
+            v-if="isEditMode"
+            class="surface-action"
+            type="button"
+            aria-label="Edit printer"
+            @click="handleConnectionActionClick($event, () => openEditPrinterPanel(printer.id))"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 20h9" />
+              <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+            </svg>
+          </button>
+
+          <div v-else class="media-badge">{{ printer.name.slice(0, 1).toUpperCase() }}</div>
         </div>
 
         <div class="card-body">
@@ -359,12 +473,28 @@ type PrinterOverviewState = {
           </div>
         </div>
 
-        <div class="card-rail" aria-hidden="true">
-          <svg viewBox="0 0 24 24">
+        <div class="card-rail" :class="{ 'delete-surface': isEditMode }">
+          <button
+            v-if="isEditMode"
+            class="surface-action"
+            type="button"
+            aria-label="Remove printer"
+            @click="handleConnectionActionClick($event, () => requestRemoval(printer.id))"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 6h18" />
+              <path d="M8 6V4h8v2" />
+              <path d="M19 6l-1 14H6L5 6" />
+              <path d="M10 11v6" />
+              <path d="M14 11v6" />
+            </svg>
+          </button>
+
+          <svg v-else viewBox="0 0 24 24" aria-hidden="true">
             <path d="M9 5l7 7-7 7" />
           </svg>
         </div>
-      </button>
+      </article>
     </section>
 
     <section v-else class="empty-state">
@@ -374,10 +504,38 @@ type PrinterOverviewState = {
 
     <ConnectionPanel
       :open="isConnectionPanelOpen"
+      :printer-id="editingPrinterId"
       :dismissible="true"
-      @close="isConnectionPanelOpen = false"
+      @close="closeConnectionPanel"
       @saved="handleSaved"
     />
+
+    <div v-if="pendingRemovalPrinterId" class="dialog-backdrop" @click.self="cancelRemoval">
+      <section class="dialog">
+        <header class="dialog-header">
+          <div>
+            <p class="eyebrow">Remove Printer</p>
+            <h2>Delete {{ pendingRemovalPrinterName }}</h2>
+          </div>
+          <button class="ghost-button" type="button" @click="cancelRemoval">Cancel</button>
+        </header>
+
+        <p class="dialog-copy">
+          This removes the printer from this device. You can add it again later with the same
+          connection details.
+        </p>
+
+        <div class="dialog-actions">
+          <button
+            class="danger-button"
+            type="button"
+            @click="confirmRemoval(pendingRemovalPrinterId)"
+          >
+            Remove
+          </button>
+        </div>
+      </section>
+    </div>
   </div>
 </template>
 
@@ -389,7 +547,8 @@ type PrinterOverviewState = {
 }
 
 .topbar,
-.topbar-left {
+.topbar-left,
+.topbar-actions {
   display: flex;
   align-items: center;
 }
@@ -464,6 +623,12 @@ h1 {
   color: #47d35e;
 }
 
+.topbar-button.edit-toggle {
+  width: auto;
+  padding: 0 1rem;
+  font-weight: 700;
+}
+
 .printer-list {
   display: grid;
   gap: 1rem;
@@ -481,9 +646,14 @@ h1 {
   background: linear-gradient(180deg, rgba(18, 23, 37, 0.98), rgba(12, 16, 27, 0.98));
   color: inherit;
   text-align: left;
+  cursor: pointer;
 }
 
-.printer-card:disabled {
+.printer-card.editing {
+  cursor: default;
+}
+
+.printer-card[aria-disabled='true'] {
   cursor: default;
 }
 
@@ -498,6 +668,42 @@ h1 {
   border-radius: 1.15rem;
   background: linear-gradient(180deg, rgba(44, 51, 68, 0.92), rgba(31, 37, 50, 0.98));
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+.media-shell.edit-surface {
+  background: #ffd04d;
+  color: #3a2a00;
+  box-shadow: none;
+}
+
+.card-rail.delete-surface {
+  border-radius: 1.15rem;
+  background: #ff5d68;
+  color: #fff3f5;
+}
+
+.surface-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 7.2rem;
+  height: 100%;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.surface-action svg {
+  width: 1.2rem;
+  height: 1.2rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .media-badge {
@@ -517,6 +723,13 @@ h1 {
   min-width: 0;
   gap: 0.65rem;
   padding: 0.05rem 0;
+}
+
+.card-header {
+  display: flex;
+  gap: 0.65rem;
+  align-items: flex-start;
+  justify-content: space-between;
 }
 
 .card-header strong {
@@ -566,6 +779,66 @@ h1 {
 .tone-warning .status-row,
 .tone-warning .card-rail {
   color: #9aa3bc;
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(2, 4, 10, 0.72);
+}
+
+.dialog {
+  width: min(100%, 26rem);
+  padding: 1.25rem;
+  border: 1px solid rgba(122, 140, 180, 0.22);
+  border-radius: 1.4rem;
+  background: linear-gradient(180deg, rgba(19, 24, 38, 0.98), rgba(10, 13, 22, 0.98));
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+}
+
+.dialog-header,
+.dialog-actions {
+  display: flex;
+  align-items: center;
+}
+
+.dialog-header {
+  justify-content: space-between;
+  gap: 0.8rem;
+}
+
+.dialog-copy {
+  margin: 1rem 0 0;
+  color: #bbc4da;
+}
+
+.dialog-actions {
+  justify-content: flex-end;
+  margin-top: 1.2rem;
+}
+
+.ghost-button,
+.danger-button {
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+}
+
+.ghost-button {
+  padding: 0.6rem 0.95rem;
+  background: rgba(255, 255, 255, 0.08);
+  color: #f5f7ff;
+}
+
+.danger-button {
+  padding: 0.75rem 1.1rem;
+  background: linear-gradient(135deg, #ff7f7f, #f45b5b);
+  color: #240606;
+  font-weight: 700;
 }
 
 .progress-row {

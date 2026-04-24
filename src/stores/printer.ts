@@ -204,33 +204,91 @@ export const usePrinterStore = defineStore('printer', () => {
     return getPrinter(printerId)?.profile ?? null
   }
 
+  function createPrinter(nextProfile: ConnectionProfile) {
+    const printerId = createPrinterId()
+    const sanitizedProfile = sanitizeProfile(nextProfile)
+    printers.value = [...printers.value, { id: printerId, profile: { ...sanitizedProfile } }]
+    persistPrinterRegistry(printers.value, activePrinterId.value)
+    return printerId
+  }
+
+  function updatePrinter(printerId: string, nextProfile: ConnectionProfile) {
+    if (!getPrinter(printerId)) {
+      return false
+    }
+
+    const sanitizedProfile = sanitizeProfile(nextProfile)
+    printers.value = printers.value.map((printer) =>
+      printer.id === printerId ? { ...printer, profile: { ...sanitizedProfile } } : printer,
+    )
+
+    if (activePrinterId.value === printerId) {
+      profile.value = { ...sanitizedProfile }
+    }
+
+    persistPrinterRegistry(printers.value, activePrinterId.value)
+    return true
+  }
+
+  function setActivePrinter(printerId: string | null) {
+    if (printerId === null) {
+      activePrinterId.value = null
+      profile.value = { ...defaultProfile }
+      persistPrinterRegistry(printers.value, activePrinterId.value)
+      return true
+    }
+
+    const nextPrinter = getPrinter(printerId)
+
+    if (!nextPrinter) {
+      return false
+    }
+
+    activePrinterId.value = printerId
+    profile.value = { ...nextPrinter.profile }
+    persistPrinterRegistry(printers.value, activePrinterId.value)
+    return true
+  }
+
+  function removePrinter(printerId: string) {
+    const printerToRemove = getPrinter(printerId)
+
+    if (!printerToRemove) {
+      return { removed: false, nextActivePrinterId: activePrinterId.value, removedWasActive: false }
+    }
+
+    const removedWasActive = activePrinterId.value === printerId
+
+    if (removedWasActive) {
+      disconnect(false)
+    }
+
+    const nextPrinters = printers.value.filter((printer) => printer.id !== printerId)
+    const nextActivePrinterId = removedWasActive
+      ? (nextPrinters[0]?.id ?? null)
+      : activePrinterId.value &&
+          nextPrinters.some((printer) => printer.id === activePrinterId.value)
+        ? activePrinterId.value
+        : (nextPrinters[0]?.id ?? null)
+
+    printers.value = nextPrinters
+    activePrinterId.value = nextActivePrinterId
+    profile.value = getProfileForPrinter(nextPrinters, nextActivePrinterId) ?? { ...defaultProfile }
+    persistPrinterRegistry(printers.value, activePrinterId.value)
+
+    return { removed: true, nextActivePrinterId, removedWasActive }
+  }
+
   function savePrinter(
     nextProfile: ConnectionProfile,
     printerId: string | null = activePrinterId.value,
   ) {
-    const sanitizedProfile = sanitizeProfile(nextProfile)
-
     if (printerId) {
-      const nextPrinters = printers.value.map((printer) =>
-        printer.id === printerId ? { ...printer, profile: { ...sanitizedProfile } } : printer,
-      )
-
-      printers.value = nextPrinters
-
-      if (activePrinterId.value === printerId) {
-        profile.value = { ...sanitizedProfile }
-      }
-
-      persistPrinterRegistry(printers.value, activePrinterId.value)
+      updatePrinter(printerId, nextProfile)
       return printerId
     }
 
-    const nextPrinterId = createPrinterId()
-    printers.value = [...printers.value, { id: nextPrinterId, profile: { ...sanitizedProfile } }]
-    activePrinterId.value = nextPrinterId
-    profile.value = { ...sanitizedProfile }
-    persistPrinterRegistry(printers.value, activePrinterId.value)
-    return nextPrinterId
+    return createPrinter(nextProfile)
   }
 
   async function activatePrinter(printerId: string, autoConnect = true) {
@@ -244,9 +302,7 @@ export const usePrinterStore = defineStore('printer', () => {
       disconnect(false)
     }
 
-    activePrinterId.value = printerId
-    profile.value = { ...nextPrinter.profile }
-    persistPrinterRegistry(printers.value, activePrinterId.value)
+    setActivePrinter(printerId)
 
     if (autoConnect && profile.value.host && !isConnected.value && !isConnecting.value) {
       try {
@@ -697,6 +753,10 @@ export const usePrinterStore = defineStore('printer', () => {
     isZTiltComplete,
     connect,
     disconnect,
+    createPrinter,
+    updatePrinter,
+    removePrinter,
+    setActivePrinter,
     getPrinterProfile,
     savePrinter,
     activatePrinter,

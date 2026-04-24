@@ -29,12 +29,9 @@ const emit = defineEmits<{
 const store = usePrinterStore()
 
 const draft = reactive<ConnectionProfile>({ ...defaultProfile })
-const isEditingActivePrinter = computed(
-  () => Boolean(props.printerId) && store.activePrinterId === props.printerId,
-)
 const panelTitle = computed(() => (props.printerId ? 'Edit Printer' : 'Add Printer'))
-const actionLabel = computed(() => (props.printerId ? 'Save + Connect' : 'Add + Connect'))
 const canDismiss = computed(() => props.dismissible !== false)
+const canSubmit = computed(() => Boolean(draft.host.trim()))
 
 watch(
   () => [props.open, props.printerId],
@@ -45,16 +42,24 @@ watch(
   },
 )
 
-async function submit() {
-  try {
-    const printerId = store.savePrinter({ ...draft }, props.printerId ?? null)
-    await store.activatePrinter(printerId, false)
-    await store.connect()
-    emit('saved', printerId)
-    emit('close')
-  } catch {
+function persistDraft() {
+  if (props.printerId) {
+    store.updatePrinter(props.printerId, { ...draft })
+    return props.printerId
+  }
+
+  return store.createPrinter({ ...draft })
+}
+
+function save() {
+  if (!canSubmit.value) {
     return
   }
+
+  const printerId = persistDraft()
+  void store.activatePrinter(printerId).catch(() => undefined)
+  emit('saved', printerId)
+  emit('close')
 }
 
 function getDraftProfile() {
@@ -84,7 +89,7 @@ function closePanel() {
         </button>
       </header>
 
-      <form class="form" @submit.prevent="submit">
+      <form class="form" @submit.prevent="save">
         <label>
           <span>Name</span>
           <input v-model.trim="draft.name" type="text" placeholder="Voron 2.4" />
@@ -145,24 +150,8 @@ function closePanel() {
           </label>
         </template>
 
-        <p v-if="store.connectionError" class="error-message">{{ store.connectionError }}</p>
-
         <div class="actions">
-          <button
-            v-if="isEditingActivePrinter"
-            class="secondary-button"
-            type="button"
-            @click="store.disconnect()"
-          >
-            Disconnect
-          </button>
-          <button
-            class="primary-button"
-            type="submit"
-            :disabled="store.isConnecting || !draft.host"
-          >
-            {{ store.isConnecting ? 'Connecting…' : actionLabel }}
-          </button>
+          <button class="primary-button" type="submit" :disabled="!canSubmit">Save</button>
         </div>
       </form>
     </section>
@@ -203,7 +192,14 @@ function closePanel() {
 .panel-header,
 .actions {
   align-items: center;
+}
+
+.panel-header {
   justify-content: space-between;
+}
+
+.actions {
+  justify-content: flex-end;
 }
 
 .eyebrow {
