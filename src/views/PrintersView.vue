@@ -95,7 +95,9 @@ function openPrinter(printerId: string, canOpen: boolean) {
 
 function handleSaved(printerId: string) {
   isConnectionPanelOpen.value = false
+  isEditMode.value = false
   editingPrinterId.value = null
+  pendingRemovalPrinterId.value = null
   void refreshOverviewStateForPrinter(printerId)
 }
 
@@ -679,6 +681,7 @@ h1 {
   gap: 0.85rem;
   align-items: stretch;
   width: 100%;
+  min-height: 10.5rem;
   padding: 0.85rem;
   border: 1px solid rgba(112, 130, 168, 0.14);
   border-radius: 1.5rem;
@@ -1047,6 +1050,7 @@ h1 {
   .printer-card {
     grid-template-columns: minmax(5rem, 5.8rem) minmax(0, 1fr) 3.4rem;
     gap: 0.7rem;
+    min-height: 9.35rem;
     padding: 0.8rem;
   }
 
