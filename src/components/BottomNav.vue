@@ -33,10 +33,11 @@ const items = [
 .bottom-nav {
   position: sticky;
   bottom: 0;
+  min-height: var(--bottom-nav-height);
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.5rem;
-  padding: 0.85rem 0.9rem calc(0.85rem + env(safe-area-inset-bottom, 0px));
+  gap: 0.35rem;
+  padding: 0.55rem 0.75rem calc(0.55rem + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid rgba(132, 149, 188, 0.14);
   background: rgba(7, 10, 17, 0.94);
   backdrop-filter: blur(22px);
@@ -45,18 +46,36 @@ const items = [
 .nav-link {
   display: grid;
   justify-items: center;
-  gap: 0.3rem;
-  padding: 0.4rem 0.2rem;
+  gap: 0.2rem;
+  padding: 0.3rem 0.15rem;
   color: #8b93ab;
-  font-size: 0.8rem;
+  font-size: 0.75rem;
+  line-height: 1.1;
 }
 
 .nav-icon {
-  font-size: 1.1rem;
+  font-size: 1rem;
   letter-spacing: -0.08em;
 }
 
 .nav-link.active {
   color: #56f07d;
+}
+
+@media (min-width: 720px) {
+  .bottom-nav {
+    gap: 0.5rem;
+    padding: 0.75rem 0.9rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .nav-link {
+    gap: 0.3rem;
+    padding: 0.35rem 0.2rem;
+    font-size: 0.8rem;
+  }
+
+  .nav-icon {
+    font-size: 1.1rem;
+  }
 }
 </style>

@@ -256,7 +256,7 @@ function formatDuration(totalSeconds: number) {
   display: grid;
   align-content: start;
   gap: 1rem;
-  min-height: calc(100vh - 8rem);
+  min-height: 100%;
 }
 
 .topbar,

@@ -1,5 +1,27 @@
 <script setup lang="ts">
+import { onBeforeUnmount, onMounted } from 'vue'
 import { RouterView } from 'vue-router'
+
+function updateViewportHeight() {
+  const viewportHeight = window.visualViewport?.height ?? window.innerHeight
+  document.documentElement.style.setProperty('--app-height', `${viewportHeight}px`)
+}
+
+onMounted(() => {
+  updateViewportHeight()
+
+  window.addEventListener('resize', updateViewportHeight)
+  window.addEventListener('orientationchange', updateViewportHeight)
+  window.visualViewport?.addEventListener('resize', updateViewportHeight)
+  window.visualViewport?.addEventListener('scroll', updateViewportHeight)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', updateViewportHeight)
+  window.removeEventListener('orientationchange', updateViewportHeight)
+  window.visualViewport?.removeEventListener('resize', updateViewportHeight)
+  window.visualViewport?.removeEventListener('scroll', updateViewportHeight)
+})
 </script>
 
 <template>
@@ -8,6 +30,8 @@ import { RouterView } from 'vue-router'
 
 <style>
 :root {
+  --app-height: 100dvh;
+  --bottom-nav-height: calc(4.5rem + env(safe-area-inset-bottom, 0px));
   color-scheme: dark;
   font-family:
     Inter,
@@ -35,6 +59,7 @@ body,
 body {
   margin: 0;
   min-width: 320px;
+  min-height: var(--app-height);
   background: #05070d;
 }
 

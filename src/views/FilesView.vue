@@ -996,7 +996,7 @@ function getDeleteLabel(path: string) {
   display: grid;
   gap: 1rem;
   align-content: start;
-  min-height: calc(100vh - 8rem);
+  min-height: 100%;
 }
 
 .topbar,

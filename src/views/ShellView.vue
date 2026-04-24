@@ -43,7 +43,7 @@ watch(
 </script>
 
 <template>
-  <div class="shell">
+  <div class="shell" :class="{ 'has-bottom-nav': isPrinterActive }">
     <main class="shell-main">
       <RouterView />
     </main>
@@ -53,7 +53,7 @@ watch(
 
 <style scoped>
 .shell {
-  min-height: 100vh;
+  min-height: var(--app-height);
   display: grid;
   grid-template-rows: 1fr auto;
 }
@@ -62,5 +62,9 @@ watch(
   width: min(100%, 72rem);
   margin: 0 auto;
   padding: 1rem 1rem 1.4rem;
+}
+
+.shell.has-bottom-nav .shell-main {
+  min-height: calc(var(--app-height) - var(--bottom-nav-height));
 }
 </style>
