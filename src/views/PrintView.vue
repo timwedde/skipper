@@ -38,6 +38,37 @@ const etaLabel = computed(() => formatDuration(store.etaSeconds))
 const statusMessage = computed(
   () => store.status.print_stats?.message || store.printerInfo?.state_message || '',
 )
+const canClearPrintStats = computed(() => store.canClearPrintStats)
+const printHelperTitle = computed(() => {
+  if (store.serverInfo?.klippy_state === 'shutdown') {
+    return 'Recovery required'
+  }
+
+  if (store.printState === 'complete') {
+    return 'Print completed'
+  }
+
+  if (store.printState === 'cancelled') {
+    return 'Print cancelled'
+  }
+
+  return 'No active job'
+})
+const printHelperCopy = computed(() => {
+  if (store.serverInfo?.klippy_state === 'shutdown') {
+    return 'Klippy is in shutdown after an emergency stop or critical fault. Run a firmware restart to recover before starting another print.'
+  }
+
+  if (store.printState === 'complete') {
+    return 'Clear the completed job to reset the saved print stats and remove it from the current status card.'
+  }
+
+  if (store.printState === 'cancelled') {
+    return 'Clear the cancelled job to reset the saved print stats and remove it from the current status card.'
+  }
+
+  return 'Open the Files tab to select a gcode file and start a print.'
+})
 const heroThumbnailPath = computed(() => {
   const thumbnails = store.metadata?.thumbnails
   const filename = store.metadata?.filename ?? store.status.print_stats?.filename
@@ -100,6 +131,10 @@ function handleResumePrint() {
 
 function handleFirmwareRestart() {
   void store.firmwareRestartPrinter().catch(() => undefined)
+}
+
+function handleClearPrintStats() {
+  void store.clearPrintStats().catch(() => undefined)
 }
 
 function openHeaterPanel(heater: 'extruder' | 'heater_bed') {
@@ -300,16 +335,8 @@ function resolveRelativePath(basePath: string, relativePath: string) {
       />
       <section v-else class="print-helper">
         <p class="eyebrow">Print Controls</p>
-        <h2>
-          {{
-            store.serverInfo?.klippy_state === 'shutdown' ? 'Recovery required' : 'No active job'
-          }}
-        </h2>
-        <p v-if="store.serverInfo?.klippy_state === 'shutdown'">
-          Klippy is in shutdown after an emergency stop or critical fault. Run a firmware restart to
-          recover before starting another print.
-        </p>
-        <p v-else>Open the Files tab to select a gcode file and start a print.</p>
+        <h2>{{ printHelperTitle }}</h2>
+        <p>{{ printHelperCopy }}</p>
         <button
           v-if="store.serverInfo?.klippy_state === 'shutdown'"
           class="helper-button"
@@ -321,6 +348,19 @@ function resolveRelativePath(basePath: string, relativePath: string) {
             store.activeCommands.includes('firmware-restart')
               ? 'Restarting Firmware…'
               : 'Firmware Restart'
+          }}
+        </button>
+        <button
+          v-else-if="canClearPrintStats"
+          class="helper-button secondary"
+          type="button"
+          :disabled="!store.canClearPrintStats"
+          @click="handleClearPrintStats"
+        >
+          {{
+            store.activeCommands.includes('print-clear-stats')
+              ? 'Clearing Print Stats…'
+              : 'Clear Print Stats'
           }}
         </button>
         <p v-if="store.commandError" class="helper-error">{{ store.commandError }}</p>
@@ -462,6 +502,11 @@ function resolveRelativePath(basePath: string, relativePath: string) {
   font: inherit;
   font-weight: 700;
   cursor: pointer;
+}
+
+.helper-button.secondary {
+  background: linear-gradient(135deg, #e7edf9, #c5d2ec);
+  color: #111727;
 }
 
 .helper-button:disabled {

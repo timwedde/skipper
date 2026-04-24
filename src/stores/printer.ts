@@ -159,6 +159,12 @@ export const usePrinterStore = defineStore('printer', () => {
       serverInfo.value?.klippy_state === 'shutdown' &&
       !activeCommands.value.includes('firmware-restart'),
   )
+  const canClearPrintStats = computed(
+    () =>
+      isConnected.value &&
+      ['complete', 'cancelled'].includes(status.value.print_stats?.state ?? '') &&
+      !activeCommands.value.includes('print-clear-stats'),
+  )
   const currentLayer = computed(() => status.value.print_stats?.info?.current_layer ?? null)
   const totalLayer = computed(() => status.value.print_stats?.info?.total_layer ?? null)
   const etaSeconds = computed(() => {
@@ -948,6 +954,19 @@ export const usePrinterStore = defineStore('printer', () => {
     )
   }
 
+  async function clearPrintStats() {
+    if (!['complete', 'cancelled'].includes(status.value.print_stats?.state ?? '')) {
+      throw new Error('Print stats can only be cleared after a completed or cancelled print')
+    }
+
+    await runClientCommand(
+      'print-clear-stats',
+      (nextClient) => nextClient.runGcodeScript('SDCARD_RESET_FILE'),
+      'Unable to clear print stats',
+      { lingerMs: 900 },
+    )
+  }
+
   function clampJogDistance(axis: 'X' | 'Y' | 'Z', distance: number) {
     const axisIndex = getAxisIndex(axis)
     const toolhead = status.value.toolhead
@@ -1181,6 +1200,7 @@ export const usePrinterStore = defineStore('printer', () => {
     canCancelPrint,
     canEmergencyStopPrint,
     canFirmwareRestart,
+    canClearPrintStats,
     currentLayer,
     totalLayer,
     etaSeconds,
@@ -1214,6 +1234,7 @@ export const usePrinterStore = defineStore('printer', () => {
     cancelPrint,
     emergencyStopPrint,
     firmwareRestartPrinter,
+    clearPrintStats,
     shutdownMachine,
     setFanSpeed,
     getFanStatus,
