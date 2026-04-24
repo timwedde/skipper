@@ -859,11 +859,7 @@ function getDeleteLabel(path: string) {
       <p>Reconnect to browse printable files from the `gcodes` root.</p>
     </section>
 
-    <div
-      v-if="selectedFileDetails"
-      class="mobile-detail-backdrop"
-      @click.self="hidePreviewActions()"
-    >
+    <div v-if="selectedFileDetails" class="mobile-detail-backdrop" @click.self="closeSelection">
       <section class="detail-card mobile-detail" @click="hidePreviewActions()">
         <div class="detail-header">
           <div class="detail-header-copy">
