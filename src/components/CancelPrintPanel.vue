@@ -62,9 +62,6 @@ async function confirmEmergencyStop() {
       </p>
 
       <div class="action-row">
-        <button class="ghost-button" type="button" :disabled="panelBusy" @click="emit('close')">
-          Back
-        </button>
         <button class="danger-button" type="button" :disabled="panelBusy" @click="confirmCancel">
           {{ cancelBusy ? 'Stopping…' : 'Stop Print' }}
         </button>

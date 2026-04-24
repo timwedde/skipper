@@ -95,9 +95,9 @@ export const usePrinterStore = defineStore('printer', () => {
   })
 
   const progress = computed(() => {
-    const displayProgress = status.value.display_status?.progress
     const sdProgress = status.value.virtual_sdcard?.progress
-    return Math.max(displayProgress ?? sdProgress ?? 0, 0)
+    const displayProgress = status.value.display_status?.progress
+    return Math.max(sdProgress ?? displayProgress ?? 0, 0)
   })
 
   const currentFile = computed(() => status.value.print_stats?.filename || 'No file selected')

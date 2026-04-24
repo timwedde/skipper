@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import CancelPrintPanel from '../components/CancelPrintPanel.vue'
@@ -15,6 +15,7 @@ import ShutdownPanel from '../components/ShutdownPanel.vue'
 import StatusHero from '../components/StatusHero.vue'
 import TemperatureCard from '../components/TemperatureCard.vue'
 import { useFullscreen } from '../composables/useFullscreen'
+import { MoonrakerClient } from '../services/moonraker'
 import { usePrinterStore } from '../stores/printer'
 
 const store = usePrinterStore()
@@ -27,11 +28,46 @@ const isExtrudePanelOpen = ref(false)
 const isMovePanelOpen = ref(false)
 const isShutdownPanelOpen = ref(false)
 const isCancelPrintPanelOpen = ref(false)
+const heroThumbnailUrl = ref('')
+
+let thumbnailClient: MoonrakerClient | null = null
+let thumbnailClientKey = ''
+let thumbnailRequestId = 0
 
 const etaLabel = computed(() => formatDuration(store.etaSeconds))
 const statusMessage = computed(
   () => store.status.print_stats?.message || store.printerInfo?.state_message || '',
 )
+const heroThumbnailPath = computed(() => {
+  const thumbnails = store.metadata?.thumbnails
+  const filename = store.metadata?.filename ?? store.status.print_stats?.filename
+
+  if (!filename || !thumbnails?.length) {
+    return ''
+  }
+
+  const selectedThumbnail = [...thumbnails]
+    .sort((left, right) => left.width * left.height - right.width * right.height)
+    .at(-1)
+
+  if (!selectedThumbnail) {
+    return ''
+  }
+
+  return resolveRelativePath(getParentPath(filename), selectedThumbnail.relative_path)
+})
+
+watch(
+  [() => store.profile, heroThumbnailPath, () => store.isConnected],
+  () => {
+    void loadHeroThumbnail()
+  },
+  { immediate: true },
+)
+
+onBeforeUnmount(() => {
+  clearHeroThumbnail()
+})
 
 function openConnectionPanel() {
   isConnectionPanelOpen.value = true
@@ -124,6 +160,80 @@ function formatDuration(totalSeconds: number) {
 
   return `${minutes}m left`
 }
+
+async function loadHeroThumbnail() {
+  const thumbnailPath = heroThumbnailPath.value
+  const requestId = ++thumbnailRequestId
+
+  clearHeroThumbnail()
+
+  if (!thumbnailPath || !store.isConnected) {
+    return
+  }
+
+  try {
+    const client = await getThumbnailClient()
+    const blob = await client.downloadFile('gcodes', thumbnailPath)
+
+    if (requestId !== thumbnailRequestId) {
+      return
+    }
+
+    heroThumbnailUrl.value = URL.createObjectURL(blob)
+  } catch {
+    if (requestId === thumbnailRequestId) {
+      clearHeroThumbnail()
+    }
+  }
+}
+
+async function getThumbnailClient() {
+  const nextKey = JSON.stringify(store.profile)
+  if (thumbnailClient && thumbnailClientKey === nextKey) {
+    return thumbnailClient
+  }
+
+  const nextClient = new MoonrakerClient({ ...store.profile })
+  if (store.profile.authMode === 'password') {
+    await nextClient.login()
+  }
+
+  thumbnailClient = nextClient
+  thumbnailClientKey = nextKey
+  return nextClient
+}
+
+function clearHeroThumbnail() {
+  if (heroThumbnailUrl.value) {
+    URL.revokeObjectURL(heroThumbnailUrl.value)
+    heroThumbnailUrl.value = ''
+  }
+}
+
+function getParentPath(path: string) {
+  const segments = path.split('/')
+  segments.pop()
+  return segments.join('/')
+}
+
+function resolveRelativePath(basePath: string, relativePath: string) {
+  const segments = basePath.split('/').filter(Boolean)
+
+  for (const segment of relativePath.split('/')) {
+    if (!segment || segment === '.') {
+      continue
+    }
+
+    if (segment === '..') {
+      segments.pop()
+      continue
+    }
+
+    segments.push(segment)
+  }
+
+  return segments.join('/')
+}
 </script>
 
 <template>
@@ -172,6 +282,7 @@ function formatDuration(totalSeconds: number) {
         :current-layer="store.currentLayer"
         :total-layer="store.totalLayer"
         :status-message="statusMessage"
+        :thumbnail-url="heroThumbnailUrl"
       />
 
       <PrintControlBar
@@ -281,6 +392,7 @@ function formatDuration(totalSeconds: number) {
         :is-fully-homed="store.isFullyHomed"
         :is-z-tilt-complete="store.isZTiltComplete"
         :motion-command-active="store.motionCommandActive"
+        :disabled="store.isPrintControllable"
         @action="handleAction"
       />
 

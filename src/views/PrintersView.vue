@@ -22,10 +22,11 @@ let refreshTimer: number | null = null
 const printerCards = computed(() =>
   store.printers.map((printer) => {
     const isActive = store.activePrinterId === printer.id
+    const cachedState = overviewState.value[printer.id] ?? null
     const liveState =
       isActive && store.isConnected
-        ? buildActivePrinterState()
-        : (overviewState.value[printer.id] ?? null)
+        ? { ...buildActivePrinterState(), thumbnailUrl: cachedState?.thumbnailUrl ?? '' }
+        : cachedState
     const status = getPrinterStatus(liveState)
 
     return {
@@ -43,15 +44,15 @@ const printerCards = computed(() =>
           ? formatDuration(liveState.etaSeconds)
           : null,
       layers:
-        liveState?.currentLayer !== null &&
-        liveState?.currentLayer !== undefined &&
-        liveState.totalLayer !== null &&
-        liveState.totalLayer !== undefined
-          ? `${liveState.currentLayer} / ${liveState.totalLayer}`
+        liveState?.currentLayer !== null && liveState?.currentLayer !== undefined
+          ? liveState.totalLayer !== null && liveState.totalLayer !== undefined
+            ? `${liveState.currentLayer} / ${liveState.totalLayer}`
+            : `${liveState.currentLayer}`
           : null,
       nozzleTemp:
         typeof liveState?.nozzleTemp === 'number' ? formatTemperature(liveState.nozzleTemp) : null,
       bedTemp: typeof liveState?.bedTemp === 'number' ? formatTemperature(liveState.bedTemp) : null,
+      thumbnailUrl: liveState?.thumbnailUrl ?? '',
       canOpen: status.tone !== 'offline',
       active: isActive,
     }
@@ -83,6 +84,8 @@ onBeforeUnmount(() => {
     window.clearInterval(refreshTimer)
     refreshTimer = null
   }
+
+  revokeOverviewThumbnailUrls(overviewState.value)
 })
 
 function openPrinter(printerId: string, canOpen: boolean) {
@@ -145,6 +148,7 @@ async function confirmRemoval(printerId: string) {
   }
 
   const nextState = { ...overviewState.value }
+  revokeOverviewThumbnailUrls({ [printerId]: nextState[printerId] })
   delete nextState[printerId]
   overviewState.value = nextState
   pendingRemovalPrinterId.value = null
@@ -206,7 +210,9 @@ async function refreshOverviewStates() {
     }),
   )
 
-  overviewState.value = Object.fromEntries(entries)
+  const nextState = Object.fromEntries(entries)
+  revokeReplacedOverviewThumbnailUrls(overviewState.value, nextState)
+  overviewState.value = nextState
 }
 
 async function refreshOverviewStateForPrinter(printerId: string) {
@@ -220,10 +226,12 @@ async function refreshOverviewStateForPrinter(printerId: string) {
   }
 
   const state = await probePrinter(printer.profile)
-  overviewState.value = {
+  const nextState = {
     ...overviewState.value,
     [printerId]: state,
   }
+  revokeReplacedOverviewThumbnailUrls(overviewState.value, nextState)
+  overviewState.value = nextState
 }
 
 async function probePrinter(profile: ConnectionProfile): Promise<PrinterOverviewState> {
@@ -256,7 +264,17 @@ async function probePrinter(profile: ConnectionProfile): Promise<PrinterOverview
       }),
     ])
 
-    return buildOverviewState(printerInfo.state, result.status)
+    const filename = result.status.print_stats?.filename ?? ''
+    const metadata = filename ? await client.getMetadata(filename).catch(() => null) : null
+    const thumbnailPath = metadata ? getThumbnailPath(filename, metadata.thumbnails) : ''
+    const thumbnailUrl = thumbnailPath
+      ? await client
+          .downloadFile('gcodes', thumbnailPath)
+          .then((blob) => URL.createObjectURL(blob))
+          .catch(() => '')
+      : ''
+
+    return buildOverviewState(printerInfo.state, result.status, thumbnailUrl)
   } catch {
     return buildOfflineState()
   }
@@ -273,11 +291,16 @@ function buildActivePrinterState(): PrinterOverviewState {
     totalLayer: store.totalLayer,
     nozzleTemp: store.status.extruder?.temperature,
     bedTemp: store.hasBed ? store.status.heater_bed?.temperature : null,
+    thumbnailUrl: '',
   }
 }
 
-function buildOverviewState(klippyState: string, status: PrinterObjectMap): PrinterOverviewState {
-  const progress = status.display_status?.progress ?? status.virtual_sdcard?.progress ?? null
+function buildOverviewState(
+  klippyState: string,
+  status: PrinterObjectMap,
+  thumbnailUrl = '',
+): PrinterOverviewState {
+  const progress = status.virtual_sdcard?.progress ?? status.display_status?.progress ?? null
   const printState = status.print_stats?.state ?? status.webhooks?.state ?? 'idle'
   const printDuration = status.print_stats?.print_duration ?? 0
   const etaSeconds =
@@ -295,6 +318,7 @@ function buildOverviewState(klippyState: string, status: PrinterObjectMap): Prin
     totalLayer: status.print_stats?.info?.total_layer ?? null,
     nozzleTemp: status.extruder?.temperature,
     bedTemp: status.heater_bed?.temperature ?? null,
+    thumbnailUrl,
   }
 }
 
@@ -309,6 +333,71 @@ function buildOfflineState(): PrinterOverviewState {
     totalLayer: null,
     nozzleTemp: null,
     bedTemp: null,
+    thumbnailUrl: '',
+  }
+}
+
+function getThumbnailPath(
+  filename: string,
+  thumbnails: Array<{ width: number; height: number; relative_path: string }> | undefined,
+) {
+  if (!filename || !thumbnails?.length) {
+    return ''
+  }
+
+  const selectedThumbnail = [...thumbnails]
+    .sort((left, right) => left.width * left.height - right.width * right.height)
+    .at(-1)
+
+  if (!selectedThumbnail) {
+    return ''
+  }
+
+  return resolveRelativePath(getParentPath(filename), selectedThumbnail.relative_path)
+}
+
+function getParentPath(path: string) {
+  const segments = path.split('/')
+  segments.pop()
+  return segments.join('/')
+}
+
+function resolveRelativePath(basePath: string, relativePath: string) {
+  const segments = basePath.split('/').filter(Boolean)
+
+  for (const segment of relativePath.split('/')) {
+    if (!segment || segment === '.') {
+      continue
+    }
+
+    if (segment === '..') {
+      segments.pop()
+      continue
+    }
+
+    segments.push(segment)
+  }
+
+  return segments.join('/')
+}
+
+function revokeOverviewThumbnailUrls(states: Record<string, PrinterOverviewState | undefined>) {
+  for (const state of Object.values(states)) {
+    if (state?.thumbnailUrl) {
+      URL.revokeObjectURL(state.thumbnailUrl)
+    }
+  }
+}
+
+function revokeReplacedOverviewThumbnailUrls(
+  previousStates: Record<string, PrinterOverviewState>,
+  nextStates: Record<string, PrinterOverviewState>,
+) {
+  for (const [printerId, previousState] of Object.entries(previousStates)) {
+    const nextState = nextStates[printerId]
+    if (previousState.thumbnailUrl && previousState.thumbnailUrl !== nextState?.thumbnailUrl) {
+      URL.revokeObjectURL(previousState.thumbnailUrl)
+    }
   }
 }
 
@@ -337,6 +426,7 @@ type PrinterOverviewState = {
   totalLayer: number | null
   nozzleTemp: number | null | undefined
   bedTemp: number | null | undefined
+  thumbnailUrl: string
 }
 </script>
 
@@ -419,6 +509,12 @@ type PrinterOverviewState = {
             </svg>
           </button>
 
+          <img
+            v-else-if="printer.thumbnailUrl"
+            class="media-thumbnail"
+            :src="printer.thumbnailUrl"
+            :alt="`${printer.name} thumbnail`"
+          />
           <div v-else class="media-badge">{{ printer.name.slice(0, 1).toUpperCase() }}</div>
         </div>
 
@@ -742,6 +838,14 @@ h1 {
   border-radius: 1.15rem;
   background: linear-gradient(180deg, rgba(44, 51, 68, 0.92), rgba(31, 37, 50, 0.98));
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+.media-thumbnail {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
 }
 
 .media-shell.edit-surface {

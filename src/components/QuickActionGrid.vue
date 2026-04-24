@@ -7,6 +7,7 @@ defineProps<{
   isFullyHomed: boolean
   isZTiltComplete: boolean
   motionCommandActive: boolean
+  disabled: boolean
 }>()
 
 const emit = defineEmits<{
@@ -41,7 +42,7 @@ const machineActions = [
 
 <template>
   <section class="grid">
-    <article class="action-card machine-card">
+    <article class="action-card machine-card" :class="{ disabled }">
       <span class="accent" style="background: #ffd04d"></span>
       <strong>Machine</strong>
       <div class="machine-grid">
@@ -58,6 +59,7 @@ const machineActions = [
           }"
           type="button"
           :disabled="
+            disabled ||
             commandBusy ||
             (action.requiresHomed && (!isFullyHomed || activeCommands.includes('home')))
           "
@@ -81,6 +83,7 @@ const machineActions = [
       }"
       :type="action.available ? 'button' : undefined"
       :disabled="
+        disabled ||
         ((action.action === 'move' || action.action === 'extrude') && motionCommandActive) ||
         (action.requiresHomed && !isFullyHomed)
       "
@@ -125,6 +128,10 @@ const machineActions = [
   border: 1px solid rgba(112, 130, 168, 0.16);
   border-radius: 1.35rem;
   background: linear-gradient(180deg, rgba(18, 23, 37, 0.96), rgba(11, 15, 25, 0.96));
+}
+
+.action-card.disabled {
+  pointer-events: none;
 }
 
 .machine-card {

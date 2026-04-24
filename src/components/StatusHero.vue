@@ -7,14 +7,18 @@ defineProps<{
   currentLayer: number | null
   totalLayer: number | null
   statusMessage: string
+  thumbnailUrl?: string
 }>()
 </script>
 
 <template>
   <section class="hero-card">
-    <div class="thumbnail">
-      <div class="boat">SKIPPER</div>
-      <span>Print status</span>
+    <div class="thumbnail" :class="{ placeholder: !thumbnailUrl }">
+      <img v-if="thumbnailUrl" :src="thumbnailUrl" :alt="`${fileName} thumbnail`" />
+      <template v-else>
+        <div class="boat">SKIPPER</div>
+        <span>Print status</span>
+      </template>
     </div>
 
     <div class="hero-content">
@@ -37,8 +41,8 @@ defineProps<{
 
         <div>
           <span class="metric-label">Layers</span>
-          <strong v-if="currentLayer !== null && totalLayer !== null">
-            {{ currentLayer }} / {{ totalLayer }}
+          <strong v-if="currentLayer !== null">
+            {{ currentLayer }}<template v-if="totalLayer !== null"> / {{ totalLayer }}</template>
           </strong>
           <strong v-else>Unavailable</strong>
         </div>
@@ -61,6 +65,7 @@ defineProps<{
   display: grid;
   gap: 0.45rem;
   align-content: center;
+  place-items: center;
   min-height: 10.5rem;
   padding: 1rem;
   border-radius: 1.3rem;
@@ -68,6 +73,18 @@ defineProps<{
     radial-gradient(circle at top, rgba(81, 98, 147, 0.28), transparent 56%),
     linear-gradient(135deg, #1b2337, #0e1320);
   color: #9ca7c7;
+  overflow: hidden;
+}
+
+.thumbnail img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.thumbnail.placeholder {
+  place-items: start;
 }
 
 .boat {
@@ -81,6 +98,12 @@ defineProps<{
   margin: 0;
   font-size: 1.9rem;
   line-height: 1.05;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .state {
@@ -146,6 +169,12 @@ defineProps<{
 }
 
 @media (min-width: 720px) {
+  .hero-content h2 {
+    display: block;
+    overflow: visible;
+    -webkit-line-clamp: unset;
+  }
+
   .hero-card {
     grid-template-columns: 15rem minmax(0, 1fr);
     align-items: stretch;
