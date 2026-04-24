@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 
 import { usePrinterStore } from '../stores/printer'
 import type { ConnectionProfile } from '../types/moonraker'
@@ -29,14 +29,28 @@ const emit = defineEmits<{
 const store = usePrinterStore()
 
 const draft = reactive<ConnectionProfile>({ ...defaultProfile })
+const saveError = ref('')
 const panelTitle = computed(() => (props.printerId ? 'Edit Printer' : 'Add Printer'))
 const canDismiss = computed(() => props.dismissible !== false)
 const canSubmit = computed(() => Boolean(draft.host.trim()))
+const duplicatePrinter = computed(() =>
+  store.findDuplicatePrinter({ ...draft }, props.printerId ?? null),
+)
+const duplicatePrinterLabel = computed(
+  () =>
+    duplicatePrinter.value?.profile.name ||
+    duplicatePrinter.value?.profile.host ||
+    'another printer',
+)
+const duplicateMessage = computed(() =>
+  duplicatePrinter.value ? `This printer is already saved as ${duplicatePrinterLabel.value}.` : '',
+)
 
 watch(
   () => [props.open, props.printerId],
   ([open]) => {
     if (open) {
+      saveError.value = ''
       Object.assign(draft, getDraftProfile())
     }
   },
@@ -44,8 +58,7 @@ watch(
 
 function persistDraft() {
   if (props.printerId) {
-    store.updatePrinter(props.printerId, { ...draft })
-    return props.printerId
+    return store.updatePrinter(props.printerId, { ...draft }) ? props.printerId : null
   }
 
   return store.createPrinter({ ...draft })
@@ -56,9 +69,21 @@ async function save() {
     return
   }
 
+  if (duplicatePrinter.value) {
+    saveError.value = duplicateMessage.value
+    return
+  }
+
+  saveError.value = ''
+
   const shouldReconnectActivePrinter =
     Boolean(props.printerId) && props.printerId === store.activePrinterId
   const printerId = persistDraft()
+
+  if (!printerId) {
+    saveError.value = duplicateMessage.value || 'Unable to save printer.'
+    return
+  }
 
   if (shouldReconnectActivePrinter) {
     store.disconnect(false)
@@ -124,6 +149,10 @@ function closePanel() {
             <input v-model.number="draft.port" type="number" min="1" max="65535" />
           </label>
         </div>
+
+        <p v-if="saveError || duplicateMessage" class="form-error" role="alert">
+          {{ saveError || duplicateMessage }}
+        </p>
 
         <label>
           <span>Authentication</span>
@@ -214,6 +243,12 @@ function closePanel() {
 
 .actions {
   justify-content: flex-end;
+}
+
+.form-error {
+  margin: 0;
+  color: #ff8a8a;
+  font-size: 0.95rem;
 }
 
 .eyebrow {

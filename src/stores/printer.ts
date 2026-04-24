@@ -293,9 +293,27 @@ export const usePrinterStore = defineStore('printer', () => {
     return getPrinter(printerId)?.profile ?? null
   }
 
+  function findDuplicatePrinter(
+    nextProfile: ConnectionProfile,
+    excludedPrinterId: string | null = null,
+  ) {
+    const endpoint = getPrinterEndpointKey(nextProfile)
+
+    return (
+      printers.value.find(
+        (printer) =>
+          printer.id !== excludedPrinterId && getPrinterEndpointKey(printer.profile) === endpoint,
+      ) ?? null
+    )
+  }
+
   function createPrinter(nextProfile: ConnectionProfile) {
-    const printerId = createPrinterId()
     const sanitizedProfile = sanitizeProfile(nextProfile)
+    if (findDuplicatePrinter(sanitizedProfile)) {
+      return null
+    }
+
+    const printerId = createPrinterId()
     printers.value = [...printers.value, { id: printerId, profile: { ...sanitizedProfile } }]
     persistPrinterRegistry(printers.value, activePrinterId.value)
     return printerId
@@ -307,6 +325,10 @@ export const usePrinterStore = defineStore('printer', () => {
     }
 
     const sanitizedProfile = sanitizeProfile(nextProfile)
+    if (findDuplicatePrinter(sanitizedProfile, printerId)) {
+      return false
+    }
+
     printers.value = printers.value.map((printer) =>
       printer.id === printerId ? { ...printer, profile: { ...sanitizedProfile } } : printer,
     )
@@ -1250,6 +1272,7 @@ export const usePrinterStore = defineStore('printer', () => {
     removePrinter,
     setActivePrinter,
     getPrinterProfile,
+    findDuplicatePrinter,
     savePrinter,
     activatePrinter,
     refreshServerState,
@@ -1426,6 +1449,15 @@ function persistedProfile(profile: ConnectionProfile) {
     password: '',
     apiKey: '',
   }
+}
+
+function getPrinterEndpointKey(profile: ConnectionProfile) {
+  const sanitizedProfile = sanitizeProfile(profile)
+  return JSON.stringify({
+    host: sanitizedProfile.host.trim().toLowerCase(),
+    port: sanitizedProfile.port,
+    useTls: sanitizedProfile.useTls,
+  })
 }
 
 function createPrinterId() {
