@@ -29,10 +29,11 @@ const emit = defineEmits<{
 const store = usePrinterStore()
 
 const draft = reactive<ConnectionProfile>({ ...defaultProfile })
+const isSaving = ref(false)
 const saveError = ref('')
 const panelTitle = computed(() => (props.printerId ? 'Edit Printer' : 'Add Printer'))
 const canDismiss = computed(() => props.dismissible !== false)
-const canSubmit = computed(() => Boolean(draft.host.trim()))
+const canSubmit = computed(() => Boolean(draft.host.trim()) && !isSaving.value)
 const duplicatePrinter = computed(() =>
   store.findDuplicatePrinter({ ...draft }, props.printerId ?? null),
 )
@@ -45,11 +46,13 @@ const duplicatePrinterLabel = computed(
 const duplicateMessage = computed(() =>
   duplicatePrinter.value ? `This printer is already saved as ${duplicatePrinterLabel.value}.` : '',
 )
+const formError = computed(() => saveError.value || (isSaving.value ? '' : duplicateMessage.value))
 
 watch(
   () => [props.open, props.printerId],
   ([open]) => {
     if (open) {
+      isSaving.value = false
       saveError.value = ''
       Object.assign(draft, getDraftProfile())
     }
@@ -75,12 +78,14 @@ async function save() {
   }
 
   saveError.value = ''
+  isSaving.value = true
 
   const shouldReconnectActivePrinter =
     Boolean(props.printerId) && props.printerId === store.activePrinterId
   const printerId = persistDraft()
 
   if (!printerId) {
+    isSaving.value = false
     saveError.value = duplicateMessage.value || 'Unable to save printer.'
     return
   }
@@ -97,6 +102,7 @@ async function save() {
     }
   }
 
+  isSaving.value = false
   emit('saved', printerId)
   emit('close')
 }
@@ -150,8 +156,8 @@ function closePanel() {
           </label>
         </div>
 
-        <p v-if="saveError || duplicateMessage" class="form-error" role="alert">
-          {{ saveError || duplicateMessage }}
+        <p v-if="formError" class="form-error" role="alert">
+          {{ formError }}
         </p>
 
         <label>
