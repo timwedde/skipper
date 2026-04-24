@@ -47,6 +47,7 @@ export const usePrinterStore = defineStore('printer', () => {
   const registry = loadPrinterRegistry()
   const printers = ref<RegisteredPrinter[]>(registry.printers)
   const activePrinterId = ref<string | null>(registry.activePrinterId)
+  const knownPrinterCapabilities = ref<Record<string, { hasBed: boolean }>>({})
   const profile = ref(
     getProfileForPrinter(printers.value, activePrinterId.value) ?? { ...defaultProfile },
   )
@@ -100,9 +101,23 @@ export const usePrinterStore = defineStore('printer', () => {
   })
 
   const currentFile = computed(() => status.value.print_stats?.filename || 'No file selected')
-  const printState = computed(
-    () => status.value.print_stats?.state ?? status.value.webhooks?.state ?? 'offline',
-  )
+  const printState = computed(() => {
+    const klippyState = serverInfo.value?.klippy_state
+
+    if (klippyState === 'shutdown') {
+      return 'shutdown'
+    }
+
+    if (klippyState === 'startup') {
+      return 'startup'
+    }
+
+    if (klippyState === 'disconnected') {
+      return 'disconnected'
+    }
+
+    return status.value.print_stats?.state ?? status.value.webhooks?.state ?? 'offline'
+  })
   const queueState = computed(() => jobQueue.value?.queue_state ?? 'ready')
   const isPrinting = computed(() => printState.value === 'printing')
   const isPaused = computed(() => printState.value === 'paused')
@@ -162,7 +177,18 @@ export const usePrinterStore = defineStore('printer', () => {
     return 0
   })
 
-  const hasBed = computed(() => objectNames.value.includes('heater_bed'))
+  const hasBed = computed(() => {
+    if (objectNames.value.includes('heater_bed') || 'heater_bed' in status.value) {
+      return true
+    }
+
+    if ('heater_bed' in temperatureStore.value) {
+      return true
+    }
+
+    const printerId = activePrinterId.value
+    return printerId ? (knownPrinterCapabilities.value[printerId]?.hasBed ?? false) : false
+  })
   const controllableFans = computed(() => getControllableFanNames(objectNames.value))
   const hasFan = computed(() => controllableFans.value.length > 0)
   const motionCommandActive = computed(
@@ -407,6 +433,14 @@ export const usePrinterStore = defineStore('printer', () => {
     objectNames.value = nextObjectNames
     jobQueue.value = nextJobQueue
     temperatureStore.value = nextTemperatureStore
+    if (activePrinterId.value) {
+      knownPrinterCapabilities.value = {
+        ...knownPrinterCapabilities.value,
+        [activePrinterId.value]: {
+          hasBed: nextObjectNames.includes('heater_bed'),
+        },
+      }
+    }
 
     const initial = await client.subscribeToObjects(buildSubscribedObjects(nextObjectNames))
     updateEventClock(initial.eventtime)

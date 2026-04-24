@@ -168,7 +168,20 @@ function getPrinterStatus(state: PrinterOverviewState | null) {
     return { label: 'Offline', tone: 'offline' }
   }
 
+  const klippyState = state.klippyState.toLowerCase()
   const printState = state.printState.toLowerCase()
+
+  if (klippyState.includes('shutdown')) {
+    return { label: 'Shutdown', tone: 'warning' }
+  }
+
+  if (klippyState.includes('startup')) {
+    return { label: 'Restarting', tone: 'warning' }
+  }
+
+  if (klippyState.includes('error')) {
+    return { label: 'Attention', tone: 'warning' }
+  }
 
   if (printState.includes('print')) {
     return { label: 'Printing', tone: 'printing' }
@@ -231,16 +244,19 @@ async function probePrinter(profile: ConnectionProfile): Promise<PrinterOverview
       await client.login()
     }
 
-    const result = await client.queryObjects({
-      webhooks: null,
-      print_stats: null,
-      virtual_sdcard: ['progress'],
-      display_status: ['progress'],
-      extruder: ['temperature'],
-      heater_bed: ['temperature'],
-    })
+    const [printerInfo, result] = await Promise.all([
+      client.getPrinterInfo(),
+      client.queryObjects({
+        webhooks: null,
+        print_stats: null,
+        virtual_sdcard: ['progress'],
+        display_status: ['progress'],
+        extruder: ['temperature'],
+        heater_bed: ['temperature'],
+      }),
+    ])
 
-    return buildOverviewState(result.status)
+    return buildOverviewState(printerInfo.state, result.status)
   } catch {
     return buildOfflineState()
   }
@@ -249,6 +265,7 @@ async function probePrinter(profile: ConnectionProfile): Promise<PrinterOverview
 function buildActivePrinterState(): PrinterOverviewState {
   return {
     reachable: true,
+    klippyState: store.serverInfo?.klippy_state ?? 'ready',
     printState: store.printState,
     progress: store.progress,
     etaSeconds: store.etaSeconds,
@@ -259,7 +276,7 @@ function buildActivePrinterState(): PrinterOverviewState {
   }
 }
 
-function buildOverviewState(status: PrinterObjectMap): PrinterOverviewState {
+function buildOverviewState(klippyState: string, status: PrinterObjectMap): PrinterOverviewState {
   const progress = status.display_status?.progress ?? status.virtual_sdcard?.progress ?? null
   const printState = status.print_stats?.state ?? status.webhooks?.state ?? 'idle'
   const printDuration = status.print_stats?.print_duration ?? 0
@@ -270,6 +287,7 @@ function buildOverviewState(status: PrinterObjectMap): PrinterOverviewState {
 
   return {
     reachable: true,
+    klippyState,
     printState,
     progress,
     etaSeconds,
@@ -283,6 +301,7 @@ function buildOverviewState(status: PrinterObjectMap): PrinterOverviewState {
 function buildOfflineState(): PrinterOverviewState {
   return {
     reachable: false,
+    klippyState: 'offline',
     printState: 'offline',
     progress: null,
     etaSeconds: null,
@@ -310,6 +329,7 @@ function formatTemperature(value: number | undefined) {
 
 type PrinterOverviewState = {
   reachable: boolean
+  klippyState: string
   printState: string
   progress: number | null
   etaSeconds: number | null
