@@ -119,6 +119,10 @@ const startPrintHelper = computed(() => {
     return 'Moonraker is loading the selected file now.'
   }
 
+  if (!store.isFullyHomed) {
+    return 'This printer is not fully homed yet. Starting this file will home the machine first.'
+  }
+
   return 'Queue this file next and switch to the live print view.'
 })
 
@@ -1113,8 +1117,11 @@ function getDeleteLabel(path: string) {
         </header>
 
         <p class="dialog-copy">
-          This adds the selected file to Moonraker's queue, jumps it to the front, and starts it as
-          the next job.
+          {{
+            store.isFullyHomed
+              ? "This adds the selected file to Moonraker's queue, jumps it to the front, and starts it as the next job."
+              : 'This printer is not fully homed. Skipper will home the machine first, then queue the selected file and start it.'
+          }}
         </p>
 
         <p v-if="startPrintError" class="error-banner compact">{{ startPrintError }}</p>

@@ -139,6 +139,11 @@ export const usePrinterStore = defineStore('printer', () => {
   const canEmergencyStopPrint = computed(
     () => isPrintControllable.value && !activeCommands.value.includes('print-hard-stop'),
   )
+  const canFirmwareRestart = computed(
+    () =>
+      serverInfo.value?.klippy_state === 'shutdown' &&
+      !activeCommands.value.includes('firmware-restart'),
+  )
   const currentLayer = computed(() => status.value.print_stats?.info?.current_layer ?? null)
   const totalLayer = computed(() => status.value.print_stats?.info?.total_layer ?? null)
   const etaSeconds = computed(() => {
@@ -778,6 +783,10 @@ export const usePrinterStore = defineStore('printer', () => {
     return runClientCommand(
       'print-start',
       async (nextClient) => {
+        if (!isFullyHomed.value) {
+          await nextClient.runGcodeScript('G28')
+        }
+
         const queueAfterEnqueue = await nextClient.enqueueJobs([filename], false)
         jobQueue.value = queueAfterEnqueue
 
@@ -879,6 +888,29 @@ export const usePrinterStore = defineStore('printer', () => {
       },
       'Emergency stop failed',
       { lingerMs: 1200, refreshQueueAfter: true },
+    )
+  }
+
+  async function firmwareRestartPrinter() {
+    if (serverInfo.value?.klippy_state !== 'shutdown') {
+      throw new Error('Firmware restart is only available while Klippy is shut down')
+    }
+
+    await runClientCommand(
+      'firmware-restart',
+      async (nextClient) => {
+        await nextClient.firmwareRestart()
+        if (serverInfo.value) {
+          serverInfo.value = {
+            ...serverInfo.value,
+            klippy_state: 'startup',
+            klippy_connected: true,
+          }
+        }
+        return 'ok'
+      },
+      'Firmware restart failed',
+      { lingerMs: 1200 },
     )
   }
 
@@ -1114,6 +1146,7 @@ export const usePrinterStore = defineStore('printer', () => {
     canResumePrint,
     canCancelPrint,
     canEmergencyStopPrint,
+    canFirmwareRestart,
     currentLayer,
     totalLayer,
     etaSeconds,
@@ -1146,6 +1179,7 @@ export const usePrinterStore = defineStore('printer', () => {
     resumePrint,
     cancelPrint,
     emergencyStopPrint,
+    firmwareRestartPrinter,
     shutdownMachine,
     setFanSpeed,
     getFanStatus,

@@ -62,6 +62,10 @@ function handleResumePrint() {
   void store.resumePrint().catch(() => undefined)
 }
 
+function handleFirmwareRestart() {
+  void store.firmwareRestartPrinter().catch(() => undefined)
+}
+
 function openHeaterPanel(heater: 'extruder' | 'heater_bed') {
   if (store.motionCommandActive) {
     return
@@ -185,8 +189,30 @@ function formatDuration(totalSeconds: number) {
       />
       <section v-else class="print-helper">
         <p class="eyebrow">Print Controls</p>
-        <h2>No active job</h2>
-        <p>Open the Files tab to select a gcode file and start a print.</p>
+        <h2>
+          {{
+            store.serverInfo?.klippy_state === 'shutdown' ? 'Recovery required' : 'No active job'
+          }}
+        </h2>
+        <p v-if="store.serverInfo?.klippy_state === 'shutdown'">
+          Klippy is in shutdown after an emergency stop or critical fault. Run a firmware restart to
+          recover before starting another print.
+        </p>
+        <p v-else>Open the Files tab to select a gcode file and start a print.</p>
+        <button
+          v-if="store.serverInfo?.klippy_state === 'shutdown'"
+          class="helper-button"
+          type="button"
+          :disabled="!store.canFirmwareRestart"
+          @click="handleFirmwareRestart"
+        >
+          {{
+            store.activeCommands.includes('firmware-restart')
+              ? 'Restarting Firmware…'
+              : 'Firmware Restart'
+          }}
+        </button>
+        <p v-if="store.commandError" class="helper-error">{{ store.commandError }}</p>
       </section>
 
       <section class="mobile-temperature-section">
@@ -310,6 +336,30 @@ function formatDuration(totalSeconds: number) {
   border-radius: 1.5rem;
   background: linear-gradient(180deg, rgba(18, 23, 37, 0.96), rgba(10, 13, 22, 0.98));
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.22);
+}
+
+.helper-button {
+  width: fit-content;
+  min-width: 12rem;
+  margin-top: 0.35rem;
+  border: 0;
+  border-radius: 999px;
+  padding: 0.85rem 1.05rem;
+  background: linear-gradient(135deg, #46a7ff, #2c7fd8);
+  color: #f5f7ff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.helper-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.helper-error {
+  margin: 0.2rem 0 0;
+  color: #ff8495;
 }
 
 .topbar,

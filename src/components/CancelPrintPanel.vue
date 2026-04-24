@@ -56,6 +56,11 @@ async function confirmEmergencyStop() {
         Emergency Stop to immediately halt Klippy instead.
       </p>
 
+      <p v-if="store.isQueueStarting" class="warning-copy">
+        Normal stop may not resolve until Klipper finishes the current blocking load or heat wait.
+        If the printer is still heating, it can remain in `loading` until the target is reached.
+      </p>
+
       <div class="action-row">
         <button class="ghost-button" type="button" :disabled="panelBusy" @click="emit('close')">
           Back

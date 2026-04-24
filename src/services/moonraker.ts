@@ -208,6 +208,10 @@ export class MoonrakerClient {
     return this.httpPost<string>('/printer/emergency_stop', {})
   }
 
+  async firmwareRestart() {
+    return this.httpPost<string>('/printer/firmware_restart', {})
+  }
+
   async deleteFile(root: MoonrakerFileRoot, path: string) {
     return this.httpDelete<MoonrakerFileActionResult>(
       `/server/files/${encodeURIComponent(root)}/${encodePathSegments(path)}`,
