@@ -276,6 +276,12 @@ function formatDuration(totalSeconds: number) {
   border: 0;
   background: rgba(255, 255, 255, 0.08);
   color: #f5f7ff;
+  transition:
+    transform 140ms ease,
+    background-color 140ms ease,
+    color 140ms ease,
+    box-shadow 140ms ease,
+    opacity 140ms ease;
 }
 
 .topbar-button {
@@ -286,6 +292,25 @@ function formatDuration(totalSeconds: number) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  cursor: pointer;
+}
+
+.topbar-button:hover,
+.topbar-button:focus-visible {
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.topbar-button:active {
+  transform: scale(0.94);
+}
+
+.topbar-button:focus-visible,
+.printer-trigger:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 2px rgba(9, 13, 24, 0.92),
+    0 0 0 4px rgba(70, 167, 255, 0.5);
 }
 
 .topbar-icon {
@@ -319,6 +344,17 @@ function formatDuration(totalSeconds: number) {
   font-weight: 700;
   text-align: left;
   line-height: 1.1;
+  cursor: pointer;
+}
+
+.printer-trigger:hover,
+.printer-trigger:focus-visible {
+  color: #ffffff;
+  text-shadow: 0 0 18px rgba(255, 255, 255, 0.16);
+}
+
+.printer-trigger:active {
+  transform: translateY(1px);
 }
 
 .topbar-actions {

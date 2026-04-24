@@ -616,11 +616,50 @@ h1 {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  transition:
+    transform 140ms ease,
+    background-color 140ms ease,
+    color 140ms ease,
+    box-shadow 140ms ease,
+    opacity 140ms ease;
+}
+
+.topbar-button:hover,
+.topbar-button:focus-visible {
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.topbar-button:active {
+  transform: scale(0.94);
+}
+
+.topbar-button:focus-visible,
+.printer-card:focus-visible,
+.surface-action:focus-visible,
+.ghost-button:focus-visible,
+.danger-button:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 2px rgba(9, 13, 24, 0.92),
+    0 0 0 4px rgba(70, 167, 255, 0.5);
 }
 
 .topbar-button.add-printer {
   background: rgba(71, 211, 94, 0.14);
   color: #47d35e;
+  margin-right: 0.7rem;
+}
+
+.topbar-button.add-printer:hover,
+.topbar-button.add-printer:focus-visible {
+  background: rgba(71, 211, 94, 0.22);
+  color: #6ef07c;
+  box-shadow:
+    0 0 0 2px rgba(9, 13, 24, 0.92),
+    0 0 0 4px rgba(71, 211, 94, 0.34),
+    0 0 0 5px rgba(71, 211, 94, 0.16),
+    0 0 24px rgba(71, 211, 94, 0.18);
 }
 
 .topbar-button.edit-toggle {
@@ -647,6 +686,12 @@ h1 {
   color: inherit;
   text-align: left;
   cursor: pointer;
+  transition:
+    transform 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    background 160ms ease,
+    opacity 160ms ease;
 }
 
 .printer-card.editing {
@@ -659,6 +704,19 @@ h1 {
 
 .printer-card.active {
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+}
+
+.printer-card:not(.editing):not([aria-disabled='true']):hover,
+.printer-card:not(.editing):not([aria-disabled='true']):focus-visible {
+  transform: translateY(-2px);
+  border-color: rgba(112, 130, 168, 0.28);
+  box-shadow:
+    0 16px 36px rgba(0, 0, 0, 0.28),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+.printer-card:not(.editing):not([aria-disabled='true']):active {
+  transform: translateY(0);
 }
 
 .media-shell {
@@ -694,6 +752,20 @@ h1 {
   background: transparent;
   color: inherit;
   cursor: pointer;
+  transition:
+    transform 140ms ease,
+    background-color 140ms ease,
+    box-shadow 140ms ease,
+    opacity 140ms ease;
+}
+
+.surface-action:hover,
+.surface-action:focus-visible {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.surface-action:active {
+  transform: scale(0.97);
 }
 
 .surface-action svg {
@@ -832,6 +904,11 @@ h1 {
   padding: 0.6rem 0.95rem;
   background: rgba(255, 255, 255, 0.08);
   color: #f5f7ff;
+  cursor: pointer;
+  transition:
+    transform 140ms ease,
+    background-color 140ms ease,
+    box-shadow 140ms ease;
 }
 
 .danger-button {
@@ -839,6 +916,27 @@ h1 {
   background: linear-gradient(135deg, #ff7f7f, #f45b5b);
   color: #240606;
   font-weight: 700;
+  cursor: pointer;
+  transition:
+    transform 140ms ease,
+    filter 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.ghost-button:hover,
+.ghost-button:focus-visible {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.ghost-button:active,
+.danger-button:active {
+  transform: scale(0.97);
+}
+
+.danger-button:hover,
+.danger-button:focus-visible {
+  filter: brightness(1.05);
+  box-shadow: 0 10px 24px rgba(244, 91, 91, 0.24);
 }
 
 .progress-row {
