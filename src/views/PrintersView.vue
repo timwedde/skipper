@@ -6,7 +6,8 @@ import ConnectionPanel from '../components/ConnectionPanel.vue'
 import { useFullscreen } from '../composables/useFullscreen'
 import { MoonrakerClient } from '../services/moonraker'
 import { usePrinterStore } from '../stores/printer'
-import type { ConnectionProfile, PrinterObjectMap } from '../types/moonraker'
+import type { ConnectionProfile, PrintMetadata, PrinterObjectMap } from '../types/moonraker'
+import { resolveCurrentLayer, resolveTotalLayer } from '../utils/print-layers'
 
 const router = useRouter()
 const route = useRoute()
@@ -257,8 +258,9 @@ async function probePrinter(profile: ConnectionProfile): Promise<PrinterOverview
       client.queryObjects({
         webhooks: null,
         print_stats: null,
-        virtual_sdcard: ['progress'],
+        virtual_sdcard: ['progress', 'file_position', 'is_active'],
         display_status: ['progress'],
+        gcode_move: ['gcode_position'],
         extruder: ['temperature'],
         heater_bed: ['temperature'],
       }),
@@ -274,7 +276,7 @@ async function probePrinter(profile: ConnectionProfile): Promise<PrinterOverview
           .catch(() => '')
       : ''
 
-    return buildOverviewState(printerInfo.state, result.status, thumbnailUrl)
+    return buildOverviewState(printerInfo.state, result.status, metadata, thumbnailUrl)
   } catch {
     return buildOfflineState()
   }
@@ -298,6 +300,7 @@ function buildActivePrinterState(): PrinterOverviewState {
 function buildOverviewState(
   klippyState: string,
   status: PrinterObjectMap,
+  metadata: PrintMetadata | null,
   thumbnailUrl = '',
 ): PrinterOverviewState {
   const progress = status.virtual_sdcard?.progress ?? status.display_status?.progress ?? null
@@ -314,8 +317,8 @@ function buildOverviewState(
     printState,
     progress,
     etaSeconds,
-    currentLayer: status.print_stats?.info?.current_layer ?? null,
-    totalLayer: status.print_stats?.info?.total_layer ?? null,
+    currentLayer: resolveCurrentLayer(status, metadata),
+    totalLayer: resolveTotalLayer(status, metadata),
     nozzleTemp: status.extruder?.temperature,
     bedTemp: status.heater_bed?.temperature ?? null,
     thumbnailUrl,

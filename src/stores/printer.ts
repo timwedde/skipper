@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 
 import { MoonrakerClient } from '../services/moonraker'
+import { resolveCurrentLayer, resolveTotalLayer } from '../utils/print-layers'
 import type {
   AccessInfo,
   ConnectionProfile,
@@ -165,8 +166,8 @@ export const usePrinterStore = defineStore('printer', () => {
       ['complete', 'cancelled'].includes(status.value.print_stats?.state ?? '') &&
       !activeCommands.value.includes('print-clear-stats'),
   )
-  const currentLayer = computed(() => status.value.print_stats?.info?.current_layer ?? null)
-  const totalLayer = computed(() => status.value.print_stats?.info?.total_layer ?? null)
+  const currentLayer = computed(() => resolveCurrentLayer(status.value, metadata.value))
+  const totalLayer = computed(() => resolveTotalLayer(status.value, metadata.value))
   const etaSeconds = computed(() => {
     const estimatedTime = metadata.value?.estimated_time
     const printDuration = status.value.print_stats?.print_duration ?? 0
@@ -1249,6 +1250,7 @@ function buildSubscribedObjects(objectNames: string[]) {
     print_stats: null,
     virtual_sdcard: null,
     display_status: null,
+    gcode_move: ['gcode_position'],
     toolhead: ['position', 'axis_minimum', 'axis_maximum', 'homed_axes', 'extruder'],
     extruder: ['temperature', 'target', 'power', 'can_extrude'],
     heater_bed: ['temperature', 'target', 'power'],

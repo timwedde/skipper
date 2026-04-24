@@ -79,6 +79,7 @@ export interface PrintMetadata {
   estimated_time?: number
   modified?: number
   object_height?: number
+  layer_count?: number
   layer_height?: number
   first_layer_height?: number
   filament_total?: number
@@ -176,6 +177,9 @@ export interface PrinterObjectMap {
   display_status?: {
     message?: string
     progress?: number
+  }
+  gcode_move?: {
+    gcode_position?: [number, number, number, number]
   }
   toolhead?: {
     position?: [number, number, number, number]
