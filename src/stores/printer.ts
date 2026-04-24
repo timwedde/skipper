@@ -19,6 +19,14 @@ import type {
 const STORAGE_KEY = 'skipper.printers'
 const LEGACY_STORAGE_KEY = 'skipper.connection-profile'
 const JOG_BOUNDARY_EPSILON = 0.001
+const FAN_WRITE_GRACE_MS = 1500
+
+interface PendingFanCommand {
+  requestedPercent: number
+  requestedNormalizedSpeed: number
+  requestedAt: number
+  expiresAt: number
+}
 
 const defaultProfile: ConnectionProfile = {
   name: '',
@@ -59,6 +67,7 @@ export const usePrinterStore = defineStore('printer', () => {
   const activeCommand = computed(() => activeCommands.value.at(-1) ?? '')
   const recentCommand = ref('')
   const commandError = ref('')
+  const pendingFanCommands = ref<Record<string, PendingFanCommand>>({})
 
   let client: MoonrakerClient | null = null
   let readyPollTimer: number | null = null
@@ -137,6 +146,7 @@ export const usePrinterStore = defineStore('printer', () => {
     const nextClient = new MoonrakerClient(nextProfile)
     nextClient.onNotification = handleNotification
     nextClient.onClose = () => {
+      clearPendingFanCommands()
       isConnected.value = false
       if (reconnectEnabled) {
         scheduleReconnect()
@@ -170,6 +180,7 @@ export const usePrinterStore = defineStore('printer', () => {
   function disconnect(clearError = true) {
     reconnectEnabled = false
     clearTimers()
+    clearPendingFanCommands()
     client?.disconnect()
     client = null
     isConnected.value = false
@@ -336,6 +347,7 @@ export const usePrinterStore = defineStore('printer', () => {
     }
 
     clearReadyPoll()
+    clearPendingFanCommands()
     const [nextPrinterInfo, nextObjectNames, nextTemperatureStore] = await Promise.all([
       client.getPrinterInfo(),
       client.listObjects(),
@@ -400,6 +412,7 @@ export const usePrinterStore = defineStore('printer', () => {
         break
       }
       case 'notify_klippy_disconnected': {
+        clearPendingFanCommands()
         if (serverInfo.value) {
           serverInfo.value = {
             ...serverInfo.value,
@@ -427,6 +440,7 @@ export const usePrinterStore = defineStore('printer', () => {
     }
 
     status.value = nextStatus
+    reconcilePendingFanCommands(changes, nextStatus)
 
     const extruderTemp = nextStatus.extruder?.temperature
     if (typeof extruderTemp === 'number' && latestEventTime.value !== null) {
@@ -682,10 +696,20 @@ export const usePrinterStore = defineStore('printer', () => {
   }
 
   async function setFanSpeed(fanName: string, speedPercent: number) {
-    const clampedSpeed = Math.min(Math.max(Math.round(speedPercent), 0), 100)
-    const normalizedSpeed = clampedSpeed / 100
+    const clampedSpeed = normalizeFanSpeedPercent(speedPercent)
+    const normalizedSpeed = Number((clampedSpeed / 100).toFixed(2))
     const fanArgument = fanName === 'fan' ? '' : ` FAN=${fanName.replace('fan_generic ', '')}`
-    await runGcodeScript(`SET_FAN_SPEED${fanArgument} SPEED=${normalizedSpeed.toFixed(2)}`, 'fans')
+    registerPendingFanCommand(fanName, clampedSpeed, normalizedSpeed)
+
+    try {
+      await runGcodeScript(
+        `SET_FAN_SPEED${fanArgument} SPEED=${normalizedSpeed.toFixed(2)}`,
+        'fans',
+      )
+    } catch (error) {
+      clearPendingFanCommand(fanName)
+      throw error
+    }
   }
 
   function getFanStatus(fanName: string) {
@@ -696,6 +720,106 @@ export const usePrinterStore = defineStore('printer', () => {
     }
 
     return rawStatus as FanStatus
+  }
+
+  function getDisplayedFanSpeed(fanName: string) {
+    pruneExpiredPendingFanCommands()
+    const pendingCommand = pendingFanCommands.value[fanName]
+
+    if (pendingCommand) {
+      return pendingCommand.requestedPercent
+    }
+
+    return getFanSpeedPercent(getFanStatus(fanName))
+  }
+
+  function isFanWritePending(fanName: string) {
+    pruneExpiredPendingFanCommands()
+    return fanName in pendingFanCommands.value
+  }
+
+  function registerPendingFanCommand(
+    fanName: string,
+    requestedPercent: number,
+    requestedNormalizedSpeed: number,
+  ) {
+    const requestedAt = Date.now()
+    pendingFanCommands.value = {
+      ...pendingFanCommands.value,
+      [fanName]: {
+        requestedPercent,
+        requestedNormalizedSpeed,
+        requestedAt,
+        expiresAt: requestedAt + FAN_WRITE_GRACE_MS,
+      },
+    }
+  }
+
+  function reconcilePendingFanCommands(changes: PrinterObjectMap, nextStatus: PrinterObjectMap) {
+    pruneExpiredPendingFanCommands()
+
+    for (const fanName of Object.keys(changes)) {
+      const pendingCommand = pendingFanCommands.value[fanName]
+
+      if (!pendingCommand || !isControllableFanName(fanName)) {
+        continue
+      }
+
+      const actualStatus = nextStatus[fanName] as FanStatus | undefined
+      const actualPercent = getFanSpeedPercent(actualStatus)
+
+      if (
+        isMatchingFanSpeed(
+          actualStatus?.speed,
+          pendingCommand.requestedNormalizedSpeed,
+          actualPercent,
+          pendingCommand.requestedPercent,
+        )
+      ) {
+        clearPendingFanCommand(fanName)
+        continue
+      }
+
+      // Klipper can transiently echo 1.0 after a non-100% fan write.
+      if (isIgnorableKlipperFanEcho(actualPercent, pendingCommand.requestedPercent)) {
+        continue
+      }
+    }
+  }
+
+  function clearPendingFanCommand(fanName: string) {
+    if (!(fanName in pendingFanCommands.value)) {
+      return
+    }
+
+    const nextPendingFanCommands = { ...pendingFanCommands.value }
+    delete nextPendingFanCommands[fanName]
+    pendingFanCommands.value = nextPendingFanCommands
+  }
+
+  function clearPendingFanCommands() {
+    pendingFanCommands.value = {}
+  }
+
+  function pruneExpiredPendingFanCommands() {
+    const now = Date.now()
+    let nextPendingFanCommands: Record<string, PendingFanCommand> | null = null
+
+    for (const [fanName, pendingCommand] of Object.entries(pendingFanCommands.value)) {
+      if (pendingCommand.expiresAt > now) {
+        continue
+      }
+
+      if (!nextPendingFanCommands) {
+        nextPendingFanCommands = { ...pendingFanCommands.value }
+      }
+
+      delete nextPendingFanCommands[fanName]
+    }
+
+    if (nextPendingFanCommands) {
+      pendingFanCommands.value = nextPendingFanCommands
+    }
   }
 
   function setRecentCommand(action: string, lingerMs: number) {
@@ -772,6 +896,8 @@ export const usePrinterStore = defineStore('printer', () => {
     shutdownMachine,
     setFanSpeed,
     getFanStatus,
+    getDisplayedFanSpeed,
+    isFanWritePending,
   }
 })
 
@@ -802,6 +928,44 @@ function getControllableFanNames(objectNames: string[]) {
   return objectNames.filter(
     (objectName) => objectName === 'fan' || objectName.startsWith('fan_generic '),
   )
+}
+
+function isControllableFanName(objectName: string) {
+  return objectName === 'fan' || objectName.startsWith('fan_generic ')
+}
+
+function normalizeFanSpeedPercent(speedPercent: number) {
+  return Math.min(Math.max(Math.round(speedPercent), 0), 100)
+}
+
+function getFanSpeedPercent(fanStatus: FanStatus | null | undefined) {
+  const rawSpeed = fanStatus?.speed
+
+  if (typeof rawSpeed !== 'number') {
+    return 0
+  }
+
+  return normalizeFanSpeedPercent(rawSpeed * 100)
+}
+
+function isIgnorableKlipperFanEcho(actualPercent: number, requestedPercent: number) {
+  return actualPercent === 100 && requestedPercent !== 100
+}
+
+function isMatchingFanSpeed(
+  actualSpeed: number | undefined,
+  requestedNormalizedSpeed: number,
+  actualPercent: number,
+  requestedPercent: number,
+) {
+  if (
+    typeof actualSpeed === 'number' &&
+    Math.abs(actualSpeed - requestedNormalizedSpeed) < 0.0001
+  ) {
+    return true
+  }
+
+  return actualPercent === requestedPercent
 }
 
 function loadPrinterRegistry() {

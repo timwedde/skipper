@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { usePrinterStore } from '../stores/printer'
 
@@ -13,19 +13,17 @@ const emit = defineEmits<{
 
 const store = usePrinterStore()
 
-const FAN_SYNC_DEBOUNCE_MS = 275
 const snapPoints = [0, 25, 50, 75, 100]
 const sliderSpeeds = ref<Record<string, number>>({})
-const pendingFanSpeeds = ref<Record<string, number>>({})
+const draggingFans = ref<Record<string, boolean>>({})
 const thumbRadiusRem = 0.625
-const fanSyncTimers = new Map<string, number>()
 
 const fanOptions = computed(() =>
   store.controllableFans.map((fanName) => ({
     name: fanName,
     label:
       fanName === 'fan' ? 'Part Cooling' : fanName.replace('fan_generic ', '').replaceAll('_', ' '),
-    currentSpeed: Math.round((store.getFanStatus(fanName)?.speed ?? 0) * 100),
+    currentSpeed: store.getDisplayedFanSpeed(fanName),
   })),
 )
 
@@ -33,58 +31,37 @@ watch(
   () => [props.open, fanOptions.value.map((fan) => `${fan.name}:${fan.currentSpeed}`).join('|')],
   ([open]) => {
     if (!open) {
-      clearFanSyncTimers()
       sliderSpeeds.value = {}
-      pendingFanSpeeds.value = {}
+      draggingFans.value = {}
       return
     }
 
-    const nextPendingFanSpeeds = { ...pendingFanSpeeds.value }
-
     for (const fan of fanOptions.value) {
-      const expectedSpeed = nextPendingFanSpeeds[fan.name]
-
-      if (expectedSpeed !== undefined) {
-        clearFanSyncTimer(fan.name)
-
-        if (fan.currentSpeed === expectedSpeed) {
-          delete nextPendingFanSpeeds[fan.name]
-        } else if (fan.currentSpeed === 100 && expectedSpeed !== 100) {
-          continue
-        } else {
-          delete nextPendingFanSpeeds[fan.name]
-        }
-
+      if (!draggingFans.value[fan.name]) {
         setSliderSpeed(fan.name, fan.currentSpeed)
-        continue
       }
-
-      const currentSliderSpeed = sliderSpeeds.value[fan.name]
-      if (currentSliderSpeed === undefined) {
-        clearFanSyncTimer(fan.name)
-        setSliderSpeed(fan.name, fan.currentSpeed)
-        continue
-      }
-
-      if (currentSliderSpeed === fan.currentSpeed) {
-        clearFanSyncTimer(fan.name)
-        continue
-      }
-
-      queueSliderSpeedSync(fan.name, fan.currentSpeed)
     }
 
-    pendingFanSpeeds.value = nextPendingFanSpeeds
+    for (const fanName of Object.keys(sliderSpeeds.value)) {
+      if (!fanOptions.value.some((fan) => fan.name === fanName)) {
+        const nextSliderSpeeds = { ...sliderSpeeds.value }
+        delete nextSliderSpeeds[fanName]
+        sliderSpeeds.value = nextSliderSpeeds
+
+        const nextDraggingFans = { ...draggingFans.value }
+        delete nextDraggingFans[fanName]
+        draggingFans.value = nextDraggingFans
+        continue
+      }
+    }
   },
   { immediate: true },
 )
 
-onBeforeUnmount(() => {
-  clearFanSyncTimers()
-})
-
 function getSliderSpeed(fanName: string) {
-  return sliderSpeeds.value[fanName] ?? 0
+  return draggingFans.value[fanName]
+    ? (sliderSpeeds.value[fanName] ?? store.getDisplayedFanSpeed(fanName))
+    : store.getDisplayedFanSpeed(fanName)
 }
 
 function setSliderSpeed(fanName: string, speedPercent: number) {
@@ -94,57 +71,29 @@ function setSliderSpeed(fanName: string, speedPercent: number) {
   }
 }
 
-function clearFanSyncTimer(fanName: string) {
-  const timer = fanSyncTimers.get(fanName)
-  if (timer === undefined) {
-    return
+function setDraggingState(fanName: string, isDragging: boolean) {
+  draggingFans.value = {
+    ...draggingFans.value,
+    [fanName]: isDragging,
   }
-
-  window.clearTimeout(timer)
-  fanSyncTimers.delete(fanName)
-}
-
-function clearFanSyncTimers() {
-  for (const timer of fanSyncTimers.values()) {
-    window.clearTimeout(timer)
-  }
-
-  fanSyncTimers.clear()
-}
-
-function queueSliderSpeedSync(fanName: string, speedPercent: number) {
-  clearFanSyncTimer(fanName)
-  const timer = window.setTimeout(() => {
-    setSliderSpeed(fanName, speedPercent)
-    fanSyncTimers.delete(fanName)
-  }, FAN_SYNC_DEBOUNCE_MS)
-  fanSyncTimers.set(fanName, timer)
 }
 
 function updateSliderSpeed(fanName: string, rawValue: number) {
   const clampedSpeed = Math.min(Math.max(Math.round(rawValue), 0), 100)
-  clearFanSyncTimer(fanName)
+  setDraggingState(fanName, true)
   setSliderSpeed(fanName, clampedSpeed)
 }
 
 async function commitSliderSpeed(fanName: string) {
   const nextSpeed = getSliderSpeed(fanName)
-  clearFanSyncTimer(fanName)
   setSliderSpeed(fanName, nextSpeed)
-  pendingFanSpeeds.value = {
-    ...pendingFanSpeeds.value,
-    [fanName]: nextSpeed,
-  }
+  setDraggingState(fanName, false)
   await store.setFanSpeed(fanName, nextSpeed)
 }
 
 async function setMarkedSpeed(fanName: string, speedPercent: number) {
-  clearFanSyncTimer(fanName)
   setSliderSpeed(fanName, speedPercent)
-  pendingFanSpeeds.value = {
-    ...pendingFanSpeeds.value,
-    [fanName]: speedPercent,
-  }
+  setDraggingState(fanName, false)
   await store.setFanSpeed(fanName, speedPercent)
 }
 
@@ -176,6 +125,7 @@ function markPosition(mark: number) {
           v-for="fan in fanOptions"
           :key="fan.name"
           class="fan-section"
+          :class="{ pending: store.isFanWritePending(fan.name) }"
           :style="{ '--fill': sliderFill(fan.name) }"
         >
           <div class="section-header">
@@ -192,7 +142,7 @@ function markPosition(mark: number) {
               min="0"
               max="100"
               step="1"
-              :disabled="store.activeCommands.includes('fans') || store.motionCommandActive"
+              :disabled="store.motionCommandActive"
               :value="getSliderSpeed(fan.name)"
               @input="
                 updateSliderSpeed(fan.name, Number(($event.target as HTMLInputElement).value))
@@ -212,7 +162,7 @@ function markPosition(mark: number) {
               }"
               type="button"
               :style="{ left: markPosition(mark) }"
-              :disabled="store.activeCommands.includes('fans') || store.motionCommandActive"
+              :disabled="store.motionCommandActive"
               @click="setMarkedSpeed(fan.name, mark)"
             >
               <span class="tick"></span>
@@ -326,6 +276,10 @@ h3 {
   border: 1px solid rgba(112, 130, 168, 0.16);
   border-radius: 1.25rem;
   background: rgba(14, 18, 29, 0.96);
+}
+
+.fan-section.pending {
+  border-color: rgba(82, 247, 209, 0.4);
 }
 
 .section-header strong {
