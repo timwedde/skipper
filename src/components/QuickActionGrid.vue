@@ -25,7 +25,7 @@ const baseActions = [
   {
     title: 'Extrude',
     action: 'extrude',
-    hint: 'Load / unload',
+    hint: 'Load / Unload Filament',
     accent: '#54d9ff',
     available: true,
   },
@@ -105,7 +105,7 @@ const machineActions = [
     >
       <span class="accent" style="background: #52f7d1"></span>
       <strong>Fans</strong>
-      <p>Cooling and chamber</p>
+      <p>Print and Chamber Cooling</p>
     </button>
   </section>
 </template>
