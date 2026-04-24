@@ -35,6 +35,7 @@ let thumbnailClientKey = ''
 let thumbnailRequestId = 0
 
 const etaLabel = computed(() => formatDuration(store.etaSeconds))
+const estimatedCompletionLabel = computed(() => formatEstimatedCompletion(store.etaSeconds))
 const statusMessage = computed(
   () => store.status.print_stats?.message || store.printerInfo?.state_message || '',
 )
@@ -196,6 +197,24 @@ function formatDuration(totalSeconds: number) {
   return `${minutes}m left`
 }
 
+function formatEstimatedCompletion(totalSeconds: number) {
+  if (!totalSeconds) {
+    return 'Estimating'
+  }
+
+  const completionDate = new Date(Date.now() + totalSeconds * 1000)
+  const now = new Date()
+  const isSameDay =
+    completionDate.getFullYear() === now.getFullYear() &&
+    completionDate.getMonth() === now.getMonth() &&
+    completionDate.getDate() === now.getDate()
+
+  return new Intl.DateTimeFormat(undefined, {
+    ...(isSameDay ? {} : { dateStyle: 'medium' }),
+    timeStyle: 'short',
+  }).format(completionDate)
+}
+
 async function loadHeroThumbnail() {
   const thumbnailPath = heroThumbnailPath.value
   const requestId = ++thumbnailRequestId
@@ -314,6 +333,7 @@ function resolveRelativePath(basePath: string, relativePath: string) {
         :state-label="store.printState"
         :progress="store.progress"
         :eta-label="etaLabel"
+        :estimated-completion-label="estimatedCompletionLabel"
         :current-layer="store.currentLayer"
         :total-layer="store.totalLayer"
         :status-message="statusMessage"

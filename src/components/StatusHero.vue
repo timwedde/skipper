@@ -4,6 +4,7 @@ defineProps<{
   stateLabel: string
   progress: number
   etaLabel: string
+  estimatedCompletionLabel: string
   currentLayer: number | null
   totalLayer: number | null
   statusMessage: string
@@ -37,6 +38,13 @@ defineProps<{
         <div>
           <span class="metric-label">ETA</span>
           <strong>{{ etaLabel }}</strong>
+          <span class="metric-subvalue">
+            {{
+              estimatedCompletionLabel === 'Estimating'
+                ? estimatedCompletionLabel
+                : `Done by ${estimatedCompletionLabel}`
+            }}
+          </span>
         </div>
 
         <div>
@@ -166,6 +174,11 @@ defineProps<{
 
 .metrics strong {
   font-size: 1.2rem;
+}
+
+.metric-subvalue {
+  color: #9ca7c7;
+  font-size: 0.9rem;
 }
 
 @media (min-width: 720px) {
