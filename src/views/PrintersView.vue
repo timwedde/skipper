@@ -570,7 +570,15 @@ type PrinterOverviewState = {
 
             <template v-else-if="printer.nozzleTemp">
               <div class="metric-pill">
-                <span class="metric-icon">◫</span>
+                <span class="metric-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24">
+                    <path d="M9 4.5h6" />
+                    <path d="M8 4.5h8v5l-2.25 3.25v2.25l-1.75 2.5-1.75-2.5v-2.25L8 9.5Z" />
+                    <path d="M11 17.5h2" />
+                    <path d="M12 20v.5" />
+                    <path d="M9 8h6" />
+                  </svg>
+                </span>
                 <div>
                   <strong>{{ printer.nozzleTemp }}</strong>
                   <small>Nozzle</small>
@@ -578,7 +586,18 @@ type PrinterOverviewState = {
               </div>
 
               <div v-if="printer.bedTemp" class="metric-pill">
-                <span class="metric-icon">▱</span>
+                <span class="metric-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24">
+                    <path d="M4 9.5h16" />
+                    <path d="M6 9.5v5h12v-5" />
+                    <path d="M8 14.5v1.5" />
+                    <path d="M12 14.5v1.5" />
+                    <path d="M16 14.5v1.5" />
+                    <path d="M8 5.5c0 1-.75 1.4-.75 2.4S8 9.3 8 10.3" />
+                    <path d="M12 4.5c0 1-.75 1.4-.75 2.4S12 8.3 12 9.3" />
+                    <path d="M16 5.5c0 1-.75 1.4-.75 2.4S16 9.3 16 10.3" />
+                  </svg>
+                </span>
                 <div>
                   <strong>{{ printer.bedTemp }}</strong>
                   <small>Bed</small>
@@ -1157,6 +1176,16 @@ h1 {
   border-radius: 0.8rem;
   color: #c9d0e4;
   font-size: 1rem;
+}
+
+.metric-icon svg {
+  width: 1.3rem;
+  height: 1.3rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .metric-pill strong {
