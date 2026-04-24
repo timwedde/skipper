@@ -157,6 +157,10 @@ function buildPathData(chartPoints: Array<{ x: number; y: number }>) {
   }
 
   const [firstPoint, ...rest] = chartPoints
+  if (!firstPoint) {
+    return ''
+  }
+
   return `M ${firstPoint.x},${firstPoint.y} ${rest.map((point) => `L ${point.x},${point.y}`).join(' ')}`
 }
 
@@ -169,7 +173,7 @@ function buildAreaPathData(chartPoints: Array<{ x: number; y: number }>) {
   const [firstPoint, ...rest] = chartPoints
   const lastPoint = chartPoints.at(-1)
 
-  if (!lastPoint) {
+  if (!firstPoint || !lastPoint) {
     return ''
   }
 

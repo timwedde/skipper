@@ -6,6 +6,8 @@ import type {
   AccessInfo,
   ConnectionProfile,
   FanStatus,
+  JobQueueNotification,
+  JobQueueStatus,
   MoonrakerTemperatureStore,
   NotificationMessage,
   PrintMetadata,
@@ -58,6 +60,7 @@ export const usePrinterStore = defineStore('printer', () => {
   const objectNames = ref<string[]>([])
   const status = ref<PrinterObjectMap>({})
   const metadata = ref<PrintMetadata | null>(null)
+  const jobQueue = ref<JobQueueStatus | null>(null)
   const temperatureStore = ref<MoonrakerTemperatureStore>({})
   const temperatureSeries = ref<Record<string, TemperatureSample[]>>({})
   const latestEventTime = ref<number | null>(null)
@@ -99,6 +102,39 @@ export const usePrinterStore = defineStore('printer', () => {
   const currentFile = computed(() => status.value.print_stats?.filename || 'No file selected')
   const printState = computed(
     () => status.value.print_stats?.state ?? status.value.webhooks?.state ?? 'offline',
+  )
+  const queueState = computed(() => jobQueue.value?.queue_state ?? 'ready')
+  const isPrinting = computed(() => printState.value === 'printing')
+  const isPaused = computed(() => printState.value === 'paused')
+  const isPrintControllable = computed(
+    () =>
+      isPrinting.value ||
+      isPaused.value ||
+      queueState.value === 'loading' ||
+      queueState.value === 'starting',
+  )
+  const isQueueStarting = computed(
+    () => queueState.value === 'loading' || queueState.value === 'starting',
+  )
+  const canStartSelectedFile = computed(
+    () =>
+      isConnected.value &&
+      serverInfo.value?.klippy_state === 'ready' &&
+      !isPrinting.value &&
+      !isPaused.value &&
+      !isQueueStarting.value &&
+      !activeCommands.value.includes('print-start'),
+  )
+  const canPausePrint = computed(
+    () => isPrinting.value && !activeCommands.value.includes('print-pause'),
+  )
+  const canResumePrint = computed(
+    () => isPaused.value && !activeCommands.value.includes('print-resume'),
+  )
+  const canCancelPrint = computed(
+    () =>
+      (isPrinting.value || isPaused.value || isQueueStarting.value) &&
+      !activeCommands.value.includes('print-cancel'),
   )
   const currentLayer = computed(() => status.value.print_stats?.info?.current_layer ?? null)
   const totalLayer = computed(() => status.value.print_stats?.info?.total_layer ?? null)
@@ -190,6 +226,7 @@ export const usePrinterStore = defineStore('printer', () => {
     objectNames.value = []
     status.value = {}
     metadata.value = null
+    jobQueue.value = null
     temperatureStore.value = {}
     temperatureSeries.value = {}
     latestEventTime.value = null
@@ -348,16 +385,19 @@ export const usePrinterStore = defineStore('printer', () => {
 
     clearReadyPoll()
     clearPendingFanCommands()
-    const [nextPrinterInfo, nextObjectNames, nextTemperatureStore] = await Promise.all([
-      client.getPrinterInfo(),
-      client.listObjects(),
-      client
-        .getTemperatureStore()
-        .then(trimTemperatureStore)
-        .catch(() => ({})),
-    ])
+    const [nextPrinterInfo, nextObjectNames, nextJobQueue, nextTemperatureStore] =
+      await Promise.all([
+        client.getPrinterInfo(),
+        client.listObjects(),
+        client.getJobQueueStatus().catch(() => null),
+        client
+          .getTemperatureStore()
+          .then(trimTemperatureStore)
+          .catch(() => ({})),
+      ])
     printerInfo.value = nextPrinterInfo
     objectNames.value = nextObjectNames
+    jobQueue.value = nextJobQueue
     temperatureStore.value = nextTemperatureStore
 
     const initial = await client.subscribeToObjects(buildSubscribedObjects(nextObjectNames))
@@ -423,8 +463,22 @@ export const usePrinterStore = defineStore('printer', () => {
         startReadyPolling()
         break
       }
+      case 'notify_job_queue_changed': {
+        const [payload] = message.params ?? []
+        if (payload && typeof payload === 'object') {
+          mergeJobQueueNotification(payload as JobQueueNotification)
+        }
+        break
+      }
       default:
         break
+    }
+  }
+
+  function mergeJobQueueNotification(notification: JobQueueNotification) {
+    jobQueue.value = {
+      queued_jobs: notification.updated_queue ?? jobQueue.value?.queued_jobs ?? [],
+      queue_state: notification.queue_state,
     }
   }
 
@@ -645,6 +699,144 @@ export const usePrinterStore = defineStore('printer', () => {
     }
   }
 
+  async function refreshJobQueueState() {
+    if (!client) {
+      return null
+    }
+
+    const nextJobQueue = await client.getJobQueueStatus()
+    jobQueue.value = nextJobQueue
+    return nextJobQueue
+  }
+
+  async function runClientCommand<T>(
+    action: string,
+    callback: (nextClient: MoonrakerClient) => Promise<T>,
+    errorMessage: string,
+    options?: {
+      lingerMs?: number
+      refreshQueueAfter?: boolean
+    },
+  ) {
+    if (!client) {
+      throw new Error('Printer is not connected')
+    }
+
+    activeCommands.value = [...activeCommands.value, action]
+    commandError.value = ''
+
+    try {
+      const result = await callback(client)
+
+      if (options?.refreshQueueAfter) {
+        await refreshJobQueueState().catch(() => null)
+      }
+
+      return result
+    } catch (error) {
+      if (options?.refreshQueueAfter) {
+        await refreshJobQueueState().catch(() => null)
+      }
+
+      commandError.value = error instanceof Error ? error.message : errorMessage
+      throw error
+    } finally {
+      const index = activeCommands.value.lastIndexOf(action)
+      if (index !== -1) {
+        activeCommands.value = [
+          ...activeCommands.value.slice(0, index),
+          ...activeCommands.value.slice(index + 1),
+        ]
+      }
+
+      if (options?.lingerMs) {
+        setRecentCommand(action, options.lingerMs)
+      }
+    }
+  }
+
+  async function startPrint(filename: string) {
+    if (!filename) {
+      throw new Error('Select a file to start')
+    }
+
+    if (!isConnected.value) {
+      throw new Error('Printer is not connected')
+    }
+
+    if (serverInfo.value?.klippy_state !== 'ready') {
+      throw new Error('Klipper is not ready yet')
+    }
+
+    if (isPrinting.value || isPaused.value || isQueueStarting.value) {
+      throw new Error('Finish or stop the current job before starting another file')
+    }
+
+    return runClientCommand(
+      'print-start',
+      async (nextClient) => {
+        const queueAfterEnqueue = await nextClient.enqueueJobs([filename], false)
+        jobQueue.value = queueAfterEnqueue
+
+        const queuedJob = [...queueAfterEnqueue.queued_jobs]
+          .reverse()
+          .find((job) => job.filename === filename)
+
+        if (!queuedJob) {
+          throw new Error('Moonraker did not return the queued job')
+        }
+
+        const queueAfterJump = await nextClient.jumpQueuedJob(queuedJob.job_id)
+        jobQueue.value = queueAfterJump
+
+        const queueAfterStart = await nextClient.startJobQueue()
+        jobQueue.value = queueAfterStart
+        return queueAfterStart
+      },
+      'Unable to start print',
+      { lingerMs: 1200, refreshQueueAfter: true },
+    )
+  }
+
+  async function pausePrint() {
+    if (!isPrinting.value) {
+      throw new Error('No active print to pause')
+    }
+
+    await runClientCommand(
+      'print-pause',
+      (nextClient) => nextClient.pausePrint(),
+      'Unable to pause print',
+      { lingerMs: 900 },
+    )
+  }
+
+  async function resumePrint() {
+    if (!isPaused.value) {
+      throw new Error('Print is not paused')
+    }
+
+    await runClientCommand(
+      'print-resume',
+      (nextClient) => nextClient.resumePrint(),
+      'Unable to resume print',
+      { lingerMs: 900 },
+    )
+  }
+
+  async function cancelPrint() {
+    if (!isPrinting.value && !isPaused.value && !isQueueStarting.value) {
+      throw new Error('No active print to stop')
+    }
+
+    await runClientCommand(
+      'print-cancel',
+      (nextClient) => nextClient.cancelPrint(),
+      'Unable to stop print',
+      { lingerMs: 1200, refreshQueueAfter: true },
+    )
+  }
+
   function clampJogDistance(axis: 'X' | 'Y' | 'Z', distance: number) {
     const axisIndex = getAxisIndex(axis)
     const toolhead = status.value.toolhead
@@ -852,6 +1044,7 @@ export const usePrinterStore = defineStore('printer', () => {
     objectNames,
     status,
     metadata,
+    jobQueue,
     temperatureStore,
     temperatureSeries,
     latestEventTime,
@@ -866,6 +1059,15 @@ export const usePrinterStore = defineStore('printer', () => {
     progress,
     currentFile,
     printState,
+    queueState,
+    isPrinting,
+    isPaused,
+    isPrintControllable,
+    isQueueStarting,
+    canStartSelectedFile,
+    canPausePrint,
+    canResumePrint,
+    canCancelPrint,
     currentLayer,
     totalLayer,
     etaSeconds,
@@ -893,6 +1095,10 @@ export const usePrinterStore = defineStore('printer', () => {
     disableMotors,
     jogToolhead,
     extrudeFilament,
+    startPrint,
+    pausePrint,
+    resumePrint,
+    cancelPrint,
     shutdownMachine,
     setFanSpeed,
     getFanStatus,

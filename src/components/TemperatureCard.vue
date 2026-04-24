@@ -105,6 +105,10 @@ const pathData = computed(() => {
   }
 
   const [firstPoint, ...rest] = chartPoints.value
+  if (!firstPoint) {
+    return ''
+  }
+
   return `M ${firstPoint.x},${firstPoint.y} ${rest.map((point) => `L ${point.x},${point.y}`).join(' ')}`
 })
 
@@ -117,7 +121,7 @@ const areaPathData = computed(() => {
   const [firstPoint, ...rest] = chartPoints.value
   const lastPoint = chartPoints.value.at(-1)
 
-  if (!lastPoint) {
+  if (!firstPoint || !lastPoint) {
     return ''
   }
 

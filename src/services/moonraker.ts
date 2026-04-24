@@ -1,6 +1,7 @@
 import type {
   AccessInfo,
   ConnectionProfile,
+  JobQueueStatus,
   LoginResponse,
   MoonrakerDirectoryResult,
   MoonrakerFileActionResult,
@@ -153,6 +154,37 @@ export class MoonrakerClient {
     return this.httpGet<MoonrakerDirectoryResult>(
       `/server/files/directory?path=${encodeURIComponent(path)}&extended=${extended}`,
     )
+  }
+
+  async getJobQueueStatus() {
+    return this.httpGet<JobQueueStatus>('/server/job_queue/status')
+  }
+
+  async enqueueJobs(filenames: string[], reset = false) {
+    return this.httpPost<JobQueueStatus>('/server/job_queue/job', { filenames, reset })
+  }
+
+  async jumpQueuedJob(jobId: string) {
+    return this.httpPost<JobQueueStatus>(
+      `/server/job_queue/jump?job_id=${encodeURIComponent(jobId)}`,
+      {},
+    )
+  }
+
+  async startJobQueue() {
+    return this.httpPost<JobQueueStatus>('/server/job_queue/start', {})
+  }
+
+  async pausePrint() {
+    return this.httpPost<string>('/printer/print/pause', {})
+  }
+
+  async resumePrint() {
+    return this.httpPost<string>('/printer/print/resume', {})
+  }
+
+  async cancelPrint() {
+    return this.httpPost<string>('/printer/print/cancel', {})
   }
 
   async deleteFile(root: MoonrakerFileRoot, path: string) {

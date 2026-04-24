@@ -2,12 +2,14 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
+import CancelPrintPanel from '../components/CancelPrintPanel.vue'
 import ConnectionPanel from '../components/ConnectionPanel.vue'
 import CoolingPanel from '../components/CoolingPanel.vue'
 import ExtrudePanel from '../components/ExtrudePanel.vue'
 import HeatPanel from '../components/HeatPanel.vue'
 import MobileHeatCard from '../components/MobileHeatCard.vue'
 import MovePanel from '../components/MovePanel.vue'
+import PrintControlBar from '../components/PrintControlBar.vue'
 import QuickActionGrid from '../components/QuickActionGrid.vue'
 import ShutdownPanel from '../components/ShutdownPanel.vue'
 import StatusHero from '../components/StatusHero.vue'
@@ -24,6 +26,7 @@ const isCoolingPanelOpen = ref(false)
 const isExtrudePanelOpen = ref(false)
 const isMovePanelOpen = ref(false)
 const isShutdownPanelOpen = ref(false)
+const isCancelPrintPanelOpen = ref(false)
 
 const etaLabel = computed(() => formatDuration(store.etaSeconds))
 const statusMessage = computed(
@@ -41,6 +44,22 @@ function openPrinterList() {
 function handleShutdownConfirmed() {
   isShutdownPanelOpen.value = false
   void router.replace('/printers')
+}
+
+function openCancelPrintPanel() {
+  isCancelPrintPanelOpen.value = true
+}
+
+function handleCancelPrintConfirmed() {
+  isCancelPrintPanelOpen.value = false
+}
+
+function handlePausePrint() {
+  void store.pausePrint().catch(() => undefined)
+}
+
+function handleResumePrint() {
+  void store.resumePrint().catch(() => undefined)
 }
 
 function openHeaterPanel(heater: 'extruder' | 'heater_bed') {
@@ -151,6 +170,25 @@ function formatDuration(totalSeconds: number) {
         :status-message="statusMessage"
       />
 
+      <PrintControlBar
+        v-if="store.isPrintControllable"
+        :is-printing="store.isPrinting"
+        :is-paused="store.isPaused"
+        :is-queue-starting="store.isQueueStarting"
+        :can-pause="store.canPausePrint"
+        :can-resume="store.canResumePrint"
+        :can-cancel="store.canCancelPrint"
+        :command-error="store.commandError"
+        @pause="handlePausePrint"
+        @resume="handleResumePrint"
+        @cancel="openCancelPrintPanel"
+      />
+      <section v-else class="print-helper">
+        <p class="eyebrow">Print Controls</p>
+        <h2>No active job</h2>
+        <p>Open the Files tab to select a gcode file and start a print.</p>
+      </section>
+
       <section class="mobile-temperature-section">
         <MobileHeatCard
           v-if="store.hasBed"
@@ -238,6 +276,11 @@ function formatDuration(totalSeconds: number) {
         @close="isShutdownPanelOpen = false"
         @confirmed="handleShutdownConfirmed"
       />
+      <CancelPrintPanel
+        :open="isCancelPrintPanelOpen"
+        @close="isCancelPrintPanelOpen = false"
+        @confirmed="handleCancelPrintConfirmed"
+      />
       <CoolingPanel :open="isCoolingPanelOpen" @close="isCoolingPanelOpen = false" />
     </template>
 
@@ -257,6 +300,16 @@ function formatDuration(totalSeconds: number) {
   align-content: start;
   gap: 1rem;
   min-height: 100%;
+}
+
+.print-helper {
+  display: grid;
+  gap: 0.45rem;
+  padding: 1.1rem;
+  border: 1px solid rgba(112, 130, 168, 0.16);
+  border-radius: 1.5rem;
+  background: linear-gradient(180deg, rgba(18, 23, 37, 0.96), rgba(10, 13, 22, 0.98));
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.22);
 }
 
 .topbar,
@@ -386,6 +439,24 @@ function formatDuration(totalSeconds: number) {
 .status-pill.danger {
   background: rgba(255, 90, 109, 0.14);
   color: #ff8495;
+}
+
+.eyebrow,
+.print-helper h2,
+.print-helper p {
+  margin: 0;
+}
+
+.eyebrow {
+  color: #56f07d;
+  font-size: 0.82rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.print-helper p:last-child {
+  color: #a9b2cf;
+  line-height: 1.5;
 }
 
 .section-grid {

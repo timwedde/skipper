@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 
 import { MoonrakerClient } from '../services/moonraker'
 import { usePrinterStore } from '../stores/printer'
@@ -18,6 +19,7 @@ const HIDDEN_DIRECTORY_NAMES = new Set(['thumbs', '.thumbs'])
 const PRINTABLE_EXTENSIONS = ['.gcode', '.gco', '.g', '.gc']
 
 const store = usePrinterStore()
+const router = useRouter()
 
 const currentRelativePath = ref('')
 const directories = ref<DirectoryEntry[]>([])
@@ -35,6 +37,7 @@ const pendingDeletePath = ref('')
 const isDeleting = ref(false)
 const deleteError = ref('')
 const isMobileTitleExpanded = ref(false)
+const startPrintError = ref('')
 
 const thumbnailUrls = ref<Record<string, string>>({})
 const thumbnailLoadFailures = ref<Record<string, boolean>>({})
@@ -87,6 +90,36 @@ const selectedPreviewUrl = computed(() => {
 
   return thumbnailUrls.value[thumbnailPath] ?? ''
 })
+const startPrintBusy = computed(() => store.activeCommands.includes('print-start'))
+const canStartSelectedFile = computed(
+  () => Boolean(selectedFileDetails.value) && store.canStartSelectedFile,
+)
+const startPrintLabel = computed(() => (startPrintBusy.value ? 'Starting…' : 'Start Print'))
+const startPrintHelper = computed(() => {
+  if (!selectedFileDetails.value) {
+    return ''
+  }
+
+  if (!store.isConnected) {
+    return store.isConnecting
+      ? 'Waiting for printer connection.'
+      : 'Reconnect to the printer before starting this file.'
+  }
+
+  if (store.serverInfo?.klippy_state !== 'ready') {
+    return 'Klipper must be ready before starting a print.'
+  }
+
+  if (store.isPrinting || store.isPaused || store.isQueueStarting) {
+    return 'Finish or stop the current job before starting another file.'
+  }
+
+  if (startPrintBusy.value) {
+    return 'Moonraker is loading the selected file now.'
+  }
+
+  return 'Queue this file next and switch to the live print view.'
+})
 
 watch(
   [() => store.activePrinterId, () => store.isConnected],
@@ -129,6 +162,7 @@ watch(selectedFilePath, (path) => {
   activePreviewActionPath.value = ''
   metadataError.value = ''
   isMobileTitleExpanded.value = false
+  startPrintError.value = ''
 
   if (!path || !store.isConnected) {
     selectedFileMetadata.value = null
@@ -215,6 +249,25 @@ function requestDelete(path: string) {
   activePreviewActionPath.value = ''
   pendingDeletePath.value = path
   deleteError.value = ''
+}
+
+async function handleStartPrint() {
+  const selected = selectedFileDetails.value
+  if (!selected || startPrintBusy.value) {
+    return
+  }
+
+  startPrintError.value = ''
+
+  try {
+    await store.startPrint(selected.path)
+
+    if (store.activePrinterId) {
+      await router.push(`/printer/${store.activePrinterId}/print`)
+    }
+  } catch (error) {
+    startPrintError.value = error instanceof Error ? error.message : 'Unable to start print'
+  }
 }
 
 function cancelDelete() {
@@ -761,6 +814,27 @@ function getDeleteLabel(path: string) {
                 </div>
               </div>
 
+              <div class="detail-action-group">
+                <button
+                  class="primary-button"
+                  type="button"
+                  :disabled="!canStartSelectedFile"
+                  @click="handleStartPrint"
+                >
+                  {{ startPrintLabel }}
+                </button>
+                <button
+                  class="ghost-button"
+                  type="button"
+                  @click="requestDelete(selectedFileDetails.path)"
+                >
+                  Delete File
+                </button>
+              </div>
+
+              <p v-if="startPrintError" class="error-banner compact">{{ startPrintError }}</p>
+              <p v-else-if="startPrintHelper" class="helper-copy">{{ startPrintHelper }}</p>
+
               <div
                 class="detail-preview-shell"
                 :class="{
@@ -886,6 +960,27 @@ function getDeleteLabel(path: string) {
             Close
           </button>
         </div>
+
+        <div class="detail-action-group">
+          <button
+            class="primary-button"
+            type="button"
+            :disabled="!canStartSelectedFile"
+            @click="handleStartPrint"
+          >
+            {{ startPrintLabel }}
+          </button>
+          <button
+            class="ghost-button"
+            type="button"
+            @click="requestDelete(selectedFileDetails.path)"
+          >
+            Delete File
+          </button>
+        </div>
+
+        <p v-if="startPrintError" class="error-banner compact">{{ startPrintError }}</p>
+        <p v-else-if="startPrintHelper" class="helper-copy">{{ startPrintHelper }}</p>
 
         <div
           class="detail-preview-shell"
@@ -1119,6 +1214,7 @@ h2,
 
 .crumb,
 .ghost-button,
+.primary-button,
 .directory-card,
 .file-card,
 .danger-button,
@@ -1129,10 +1225,20 @@ h2,
 }
 
 .crumb,
-.ghost-button {
+.ghost-button,
+.primary-button {
   padding: 0.6rem 0.85rem;
-  background: rgba(255, 255, 255, 0.08);
   color: #eef2ff;
+}
+
+.ghost-button {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.primary-button {
+  background: linear-gradient(135deg, #1fce72, #10975f);
+  color: #04150d;
+  font-weight: 700;
 }
 
 .crumb:disabled {
@@ -1356,6 +1462,12 @@ h2,
   gap: 1rem;
 }
 
+.detail-action-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.75rem;
+}
+
 .detail-header-copy {
   min-width: 0;
 }
@@ -1476,6 +1588,13 @@ h2,
   font-weight: 700;
 }
 
+.primary-button:disabled,
+.ghost-button:disabled,
+.danger-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .empty-state,
 .offline-state {
   display: grid;
@@ -1579,6 +1698,12 @@ h2,
 @media (min-width: 760px) {
   .file-list {
     grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .detail-action-group {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

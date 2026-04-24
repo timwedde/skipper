@@ -122,6 +122,33 @@ export interface MoonrakerFileActionResult {
   action: string
 }
 
+export interface QueuedJob {
+  filename: string
+  job_id: string
+  time_added: number
+  time_in_queue: number
+}
+
+export type JobQueueState = 'ready' | 'loading' | 'starting' | 'paused' | string
+
+export interface JobQueueStatus {
+  queued_jobs: QueuedJob[]
+  queue_state: JobQueueState
+}
+
+export type JobQueueNotificationAction =
+  | 'state_changed'
+  | 'jobs_added'
+  | 'jobs_removed'
+  | 'job_loaded'
+  | string
+
+export interface JobQueueNotification {
+  action: JobQueueNotificationAction
+  queue_state: JobQueueState
+  updated_queue: QueuedJob[] | null
+}
+
 export interface PrinterObjectMap {
   webhooks?: {
     state?: string
