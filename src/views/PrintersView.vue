@@ -672,6 +672,13 @@ type PrinterOverviewState = {
 
 <style scoped>
 .printers-view {
+  --destructive-accent: #ff5d68;
+  --destructive-accent-hover: #ff737c;
+  --destructive-shadow: rgba(255, 93, 104, 0.24);
+  --destructive-focus-ring: rgba(255, 93, 104, 0.45);
+}
+
+.printers-view {
   display: grid;
   gap: 1rem;
   align-content: start;
@@ -768,12 +775,19 @@ h1 {
 .topbar-button:focus-visible,
 .printer-card:focus-visible,
 .surface-action:focus-visible,
-.ghost-button:focus-visible,
-.danger-button:focus-visible {
+.ghost-button:focus-visible {
   outline: none;
   box-shadow:
     0 0 0 2px rgba(9, 13, 24, 0.92),
     0 0 0 4px rgba(70, 167, 255, 0.5);
+}
+
+.danger-button:focus-visible,
+.card-rail.delete-surface .surface-action:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 2px rgba(9, 13, 24, 0.92),
+    0 0 0 4px var(--destructive-focus-ring);
 }
 
 .topbar-button.add-printer {
@@ -865,12 +879,6 @@ h1 {
   background: #ffd04d;
   color: #3a2a00;
   box-shadow: none;
-}
-
-.card-rail.delete-surface {
-  border-radius: 1.15rem;
-  background: #ff5d68;
-  color: #fff3f5;
 }
 
 .surface-action {
@@ -989,6 +997,12 @@ h1 {
   background: #39a0ff;
 }
 
+.printer-card .card-rail.delete-surface {
+  border-radius: 1.15rem;
+  background: var(--destructive-accent);
+  color: #fff3f5;
+}
+
 .tone-offline .status-row,
 .tone-offline .card-rail,
 .tone-saved .status-row,
@@ -1064,7 +1078,7 @@ h1 {
 
 .danger-button {
   padding: 0.75rem 1.1rem;
-  background: linear-gradient(135deg, #ff7f7f, #f45b5b);
+  background: linear-gradient(135deg, var(--destructive-accent), var(--destructive-accent-hover));
   color: #240606;
   font-weight: 700;
   cursor: pointer;
@@ -1087,7 +1101,7 @@ h1 {
 .danger-button:hover,
 .danger-button:focus-visible {
   filter: brightness(1.05);
-  box-shadow: 0 10px 24px rgba(244, 91, 91, 0.24);
+  box-shadow: 0 10px 24px var(--destructive-shadow);
 }
 
 .progress-row {
