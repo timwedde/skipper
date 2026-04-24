@@ -1264,6 +1264,13 @@ h2,
   word-break: break-word;
 }
 
+.file-copy strong {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .directory-card p,
 .file-copy p {
   margin: 0.3rem 0 0;
