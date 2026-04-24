@@ -37,7 +37,7 @@ onBeforeUnmount(() => {
 })
 
 const renderTime = computed(() => {
-  tick.value
+  void tick.value
 
   if (props.latestEventTime === null || props.latestEventReceivedAt === null) {
     return null

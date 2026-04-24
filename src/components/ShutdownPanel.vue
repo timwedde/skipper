@@ -3,7 +3,7 @@ import { computed } from 'vue'
 
 import { usePrinterStore } from '../stores/printer'
 
-const props = defineProps<{
+defineProps<{
   open: boolean
 }>()
 
