@@ -3,7 +3,9 @@ import { computed } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
 const route = useRoute()
-const printerId = computed(() => (typeof route.params.printerId === 'string' ? route.params.printerId : ''))
+const printerId = computed(() =>
+  typeof route.params.printerId === 'string' ? route.params.printerId : '',
+)
 
 const items = [
   { path: 'print', label: 'Print', icon: '▦' },

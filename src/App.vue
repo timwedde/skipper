@@ -10,9 +10,14 @@ import { RouterView } from 'vue-router'
 :root {
   color-scheme: dark;
   font-family:
-    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  background:
-    radial-gradient(circle at top, #172033 0%, #090d18 42%, #05070d 100%);
+    Inter,
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+  background: radial-gradient(circle at top, #172033 0%, #090d18 42%, #05070d 100%);
   color: #f5f7ff;
 }
 

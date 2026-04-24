@@ -59,7 +59,11 @@ const heaterCards = computed(() => {
     ),
   ]
 
-  if (props.bedCurrent !== undefined || props.bedTarget !== undefined || (props.bedSeries?.length ?? 0) > 0) {
+  if (
+    props.bedCurrent !== undefined ||
+    props.bedTarget !== undefined ||
+    (props.bedSeries?.length ?? 0) > 0
+  ) {
     cards.push(
       buildHeaterCard(
         'heater_bed',
@@ -207,7 +211,10 @@ function smoothTemperatureSeries(series: TemperatureSample[]) {
 </script>
 
 <template>
-  <section class="mobile-heat-card" :style="{ gridTemplateColumns: `repeat(${heaterCards.length}, minmax(0, 1fr))` }">
+  <section
+    class="mobile-heat-card"
+    :style="{ gridTemplateColumns: `repeat(${heaterCards.length}, minmax(0, 1fr))` }"
+  >
     <button
       v-for="heater in heaterCards"
       :key="heater.key"

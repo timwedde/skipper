@@ -34,16 +34,28 @@ async function confirmShutdown() {
           <p class="eyebrow">Shutdown</p>
           <h2>Power Off Machine</h2>
         </div>
-        <button class="ghost-button" type="button" :disabled="shutdownBusy" @click="emit('close')">Cancel</button>
+        <button class="ghost-button" type="button" :disabled="shutdownBusy" @click="emit('close')">
+          Cancel
+        </button>
       </header>
 
       <p class="message">
-        This will shut down the entire machine, including the host running Moonraker. Make sure any active print is already stopped.
+        This will shut down the entire machine, including the host running Moonraker. Make sure any
+        active print is already stopped.
       </p>
 
       <div class="action-row">
-        <button class="ghost-button" type="button" :disabled="shutdownBusy" @click="emit('close')">Keep Running</button>
-        <button class="danger-button" type="button" :disabled="shutdownBusy" @click="confirmShutdown">Shutdown</button>
+        <button class="ghost-button" type="button" :disabled="shutdownBusy" @click="emit('close')">
+          Keep Running
+        </button>
+        <button
+          class="danger-button"
+          type="button"
+          :disabled="shutdownBusy"
+          @click="confirmShutdown"
+        >
+          Shutdown
+        </button>
       </div>
 
       <p v-if="store.commandError" class="error-message">{{ store.commandError }}</p>

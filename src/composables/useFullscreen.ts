@@ -1,32 +1,32 @@
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 
 export function useFullscreen() {
-  const isFullscreen = ref(false);
+  const isFullscreen = ref(false)
 
   function syncState() {
-    isFullscreen.value = document.fullscreenElement !== null;
+    isFullscreen.value = document.fullscreenElement !== null
   }
 
   async function toggle() {
     if (!document.fullscreenEnabled) {
-      return;
+      return
     }
 
     if (document.fullscreenElement) {
-      await document.exitFullscreen();
+      await document.exitFullscreen()
     } else {
-      await document.documentElement.requestFullscreen();
+      await document.documentElement.requestFullscreen()
     }
   }
 
   onMounted(() => {
-    syncState();
-    document.addEventListener("fullscreenchange", syncState);
-  });
+    syncState()
+    document.addEventListener('fullscreenchange', syncState)
+  })
 
   onBeforeUnmount(() => {
-    document.removeEventListener("fullscreenchange", syncState);
-  });
+    document.removeEventListener('fullscreenchange', syncState)
+  })
 
-  return { isFullscreen, toggle };
+  return { isFullscreen, toggle }
 }

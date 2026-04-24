@@ -93,7 +93,11 @@ function closePanel() {
         <div class="row two-up">
           <label>
             <span>Host or IP</span>
-            <input v-model.trim="draft.host" type="text" placeholder="printer.local or 192.168.1.50" />
+            <input
+              v-model.trim="draft.host"
+              type="text"
+              placeholder="printer.local or 192.168.1.50"
+            />
           </label>
 
           <label>
@@ -133,15 +137,30 @@ function closePanel() {
         <template v-else-if="draft.authMode === 'apiKey'">
           <label>
             <span>API key</span>
-            <input v-model.trim="draft.apiKey" type="password" placeholder="Paste Moonraker API key" />
+            <input
+              v-model.trim="draft.apiKey"
+              type="password"
+              placeholder="Paste Moonraker API key"
+            />
           </label>
         </template>
 
         <p v-if="store.connectionError" class="error-message">{{ store.connectionError }}</p>
 
         <div class="actions">
-          <button v-if="isEditingActivePrinter" class="secondary-button" type="button" @click="store.disconnect()">Disconnect</button>
-          <button class="primary-button" type="submit" :disabled="store.isConnecting || !draft.host">
+          <button
+            v-if="isEditingActivePrinter"
+            class="secondary-button"
+            type="button"
+            @click="store.disconnect()"
+          >
+            Disconnect
+          </button>
+          <button
+            class="primary-button"
+            type="submit"
+            :disabled="store.isConnecting || !draft.host"
+          >
             {{ store.isConnecting ? 'Connecting…' : actionLabel }}
           </button>
         </div>

@@ -198,21 +198,9 @@ function smoothTemperatureSeries(series: TemperatureSample[]) {
       </div>
 
       <svg class="sparkline" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        <path
-          v-if="areaPathData"
-          :d="areaPathData"
-          class="sparkline-glow"
-        />
-        <path
-          v-if="areaPathData"
-          :d="areaPathData"
-          class="sparkline-area"
-        />
-        <path
-          v-if="pathData"
-          :d="pathData"
-          class="sparkline-path"
-        />
+        <path v-if="areaPathData" :d="areaPathData" class="sparkline-glow" />
+        <path v-if="areaPathData" :d="areaPathData" class="sparkline-area" />
+        <path v-if="pathData" :d="pathData" class="sparkline-path" />
       </svg>
     </div>
   </button>

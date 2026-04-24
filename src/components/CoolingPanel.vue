@@ -23,7 +23,8 @@ const fanSyncTimers = new Map<string, number>()
 const fanOptions = computed(() =>
   store.controllableFans.map((fanName) => ({
     name: fanName,
-    label: fanName === 'fan' ? 'Part Cooling' : fanName.replace('fan_generic ', '').replaceAll('_', ' '),
+    label:
+      fanName === 'fan' ? 'Part Cooling' : fanName.replace('fan_generic ', '').replaceAll('_', ' '),
     currentSpeed: Math.round((store.getFanStatus(fanName)?.speed ?? 0) * 100),
   })),
 )
@@ -163,13 +164,20 @@ function markPosition(mark: number) {
         <div>
           <p class="eyebrow">Cooling</p>
           <h2>Fan Control</h2>
-          <p class="panel-reading">{{ fanOptions.length }} fan{{ fanOptions.length === 1 ? '' : 's' }}</p>
+          <p class="panel-reading">
+            {{ fanOptions.length }} fan{{ fanOptions.length === 1 ? '' : 's' }}
+          </p>
         </div>
         <button class="ghost-button" type="button" @click="emit('close')">Close</button>
       </header>
 
       <div class="fan-list">
-        <section v-for="fan in fanOptions" :key="fan.name" class="fan-section" :style="{ '--fill': sliderFill(fan.name) }">
+        <section
+          v-for="fan in fanOptions"
+          :key="fan.name"
+          class="fan-section"
+          :style="{ '--fill': sliderFill(fan.name) }"
+        >
           <div class="section-header">
             <div>
               <h3>{{ fan.label }}</h3>
@@ -179,15 +187,17 @@ function markPosition(mark: number) {
 
           <div class="slider-shell">
             <input
-            class="speed-slider"
-            type="range"
-            min="0"
-            max="100"
-            step="1"
-            :disabled="store.activeCommands.includes('fans') || store.motionCommandActive"
-            :value="getSliderSpeed(fan.name)"
-            @input="updateSliderSpeed(fan.name, Number(($event.target as HTMLInputElement).value))"
-            @change="commitSliderSpeed(fan.name)"
+              class="speed-slider"
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              :disabled="store.activeCommands.includes('fans') || store.motionCommandActive"
+              :value="getSliderSpeed(fan.name)"
+              @input="
+                updateSliderSpeed(fan.name, Number(($event.target as HTMLInputElement).value))
+              "
+              @change="commitSliderSpeed(fan.name)"
             />
           </div>
 

@@ -14,12 +14,21 @@ const emit = defineEmits<{
 }>()
 
 const baseActions = [
-  { title: 'Move', action: 'move', hint: 'Jog axes', accent: '#8c6cff', available: true, requiresHomed: true },
-  { title: 'Extrude', action: 'extrude', hint: 'Load / unload', accent: '#54d9ff', available: true },
-]
-
-const trailingActions = [
-  { title: 'Macros', action: '', hint: 'Custom actions', accent: '#5df3d2', available: false },
+  {
+    title: 'Move',
+    action: 'move',
+    hint: 'Jog axes',
+    accent: '#8c6cff',
+    available: true,
+    requiresHomed: true,
+  },
+  {
+    title: 'Extrude',
+    action: 'extrude',
+    hint: 'Load / unload',
+    accent: '#54d9ff',
+    available: true,
+  },
 ]
 
 const machineActions = [
@@ -48,7 +57,10 @@ const machineActions = [
             unavailable: action.requiresHomed && (!isFullyHomed || activeCommands.includes('home')),
           }"
           type="button"
-          :disabled="commandBusy || (action.requiresHomed && (!isFullyHomed || activeCommands.includes('home')))"
+          :disabled="
+            commandBusy ||
+            (action.requiresHomed && (!isFullyHomed || activeCommands.includes('home')))
+          "
           @click="emit('action', action.action)"
         >
           {{ action.title }}
@@ -63,10 +75,14 @@ const machineActions = [
       class="action-card"
       :class="{
         'button-card': action.available,
-        disabled: (action.action === 'move' && motionCommandActive) || (action.requiresHomed && !isFullyHomed),
+        disabled:
+          (action.action === 'move' && motionCommandActive) ||
+          (action.requiresHomed && !isFullyHomed),
       }"
       :type="action.available ? 'button' : undefined"
-      :disabled="(action.action === 'move' && motionCommandActive) || (action.requiresHomed && !isFullyHomed)"
+      :disabled="
+        (action.action === 'move' && motionCommandActive) || (action.requiresHomed && !isFullyHomed)
+      "
       @click="action.available && emit('action', action.action)"
     >
       <span class="accent" :style="{ background: action.accent }"></span>
@@ -90,21 +106,6 @@ const machineActions = [
       <strong>Fans</strong>
       <p>Cooling and chamber</p>
     </button>
-
-    <component
-      :is="action.available ? 'button' : 'article'"
-      v-for="action in trailingActions"
-      :key="action.title"
-      class="action-card"
-      :class="{ 'button-card': action.available }"
-      :type="action.available ? 'button' : undefined"
-      @click="action.available && emit('action', action.action)"
-    >
-      <span class="accent" :style="{ background: action.accent }"></span>
-      <strong>{{ action.title }}</strong>
-      <p>{{ action.hint }}</p>
-      <small v-if="!action.available">Coming soon</small>
-    </component>
   </section>
 </template>
 
@@ -190,7 +191,9 @@ const machineActions = [
       rgba(255, 208, 77, 0.38)
     ),
     linear-gradient(180deg, rgba(27, 34, 54, 0.98), rgba(14, 18, 29, 0.98));
-  background-size: 220% 220%, 100% 100%;
+  background-size:
+    220% 220%,
+    100% 100%;
   box-shadow:
     inset 0 0 0 1px rgba(255, 208, 77, 0.3),
     0 0 0 1px rgba(255, 208, 77, 0.24),
@@ -216,17 +219,23 @@ const machineActions = [
 
 @keyframes machine-action-running {
   0% {
-    background-position: 0% 50%, 0 0;
+    background-position:
+      0% 50%,
+      0 0;
     filter: brightness(1);
   }
 
   50% {
-    background-position: 100% 50%, 0 0;
+    background-position:
+      100% 50%,
+      0 0;
     filter: brightness(1.08);
   }
 
   100% {
-    background-position: 200% 50%, 0 0;
+    background-position:
+      200% 50%,
+      0 0;
     filter: brightness(1);
   }
 }

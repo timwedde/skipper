@@ -244,7 +244,9 @@ function formatDuration(totalSeconds: number) {
     <section v-else class="offline-state">
       <strong>Printer unavailable</strong>
       <p>The printer is offline or shutting down.</p>
-      <button class="topbar-button offline-action" type="button" @click="openPrinterList">Back</button>
+      <button class="topbar-button offline-action" type="button" @click="openPrinterList">
+        Back
+      </button>
     </section>
   </div>
 </template>

@@ -88,7 +88,8 @@ function openCustomInput() {
   selectedValue.value = 'custom'
   customInputOpen.value = true
   if (manualTarget.value <= 0) {
-    manualTarget.value = config.value.target > 0 ? config.value.target : config.value.presets.at(1) ?? 0
+    manualTarget.value =
+      config.value.target > 0 ? config.value.target : (config.value.presets.at(1) ?? 0)
   }
 
   void nextTick(() => {
@@ -122,12 +123,12 @@ const customLabel = computed(() => {
         <button
           v-for="preset in config.presets"
           :key="preset"
-            class="preset"
-            :class="{ selected: selectedValue === preset }"
-            type="button"
-            :disabled="store.commandBusy || props.disabled"
-            @click="applyPreset(preset)"
-          >
+          class="preset"
+          :class="{ selected: selectedValue === preset }"
+          type="button"
+          :disabled="store.commandBusy || props.disabled"
+          @click="applyPreset(preset)"
+        >
           {{ preset }}°
         </button>
 
@@ -163,7 +164,9 @@ const customLabel = computed(() => {
         </button>
       </div>
 
-      <p v-if="props.disabled" class="disabled-message">Unavailable while homing or leveling is running.</p>
+      <p v-if="props.disabled" class="disabled-message">
+        Unavailable while homing or leveling is running.
+      </p>
       <p v-if="store.commandError" class="error-message">{{ store.commandError }}</p>
     </section>
   </div>

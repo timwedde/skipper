@@ -37,7 +37,9 @@ export const usePrinterStore = defineStore('printer', () => {
   const registry = loadPrinterRegistry()
   const printers = ref<RegisteredPrinter[]>(registry.printers)
   const activePrinterId = ref<string | null>(registry.activePrinterId)
-  const profile = ref(getProfileForPrinter(printers.value, activePrinterId.value) ?? { ...defaultProfile })
+  const profile = ref(
+    getProfileForPrinter(printers.value, activePrinterId.value) ?? { ...defaultProfile },
+  )
   const isConnecting = ref(false)
   const isConnected = ref(false)
   const reconnectAttempt = ref(0)
@@ -86,7 +88,9 @@ export const usePrinterStore = defineStore('printer', () => {
   })
 
   const currentFile = computed(() => status.value.print_stats?.filename || 'No file selected')
-  const printState = computed(() => status.value.print_stats?.state ?? status.value.webhooks?.state ?? 'offline')
+  const printState = computed(
+    () => status.value.print_stats?.state ?? status.value.webhooks?.state ?? 'offline',
+  )
   const currentLayer = computed(() => status.value.print_stats?.info?.current_layer ?? null)
   const totalLayer = computed(() => status.value.print_stats?.info?.total_layer ?? null)
   const etaSeconds = computed(() => {
@@ -156,7 +160,8 @@ export const usePrinterStore = defineStore('printer', () => {
     } catch (error) {
       isConnecting.value = false
       isConnected.value = false
-      connectionError.value = error instanceof Error ? error.message : 'Unable to connect to printer'
+      connectionError.value =
+        error instanceof Error ? error.message : 'Unable to connect to printer'
       scheduleReconnect()
       throw error
     }
@@ -199,14 +204,15 @@ export const usePrinterStore = defineStore('printer', () => {
     return getPrinter(printerId)?.profile ?? null
   }
 
-  function savePrinter(nextProfile: ConnectionProfile, printerId: string | null = activePrinterId.value) {
+  function savePrinter(
+    nextProfile: ConnectionProfile,
+    printerId: string | null = activePrinterId.value,
+  ) {
     const sanitizedProfile = sanitizeProfile(nextProfile)
 
     if (printerId) {
       const nextPrinters = printers.value.map((printer) =>
-        printer.id === printerId
-          ? { ...printer, profile: { ...sanitizedProfile } }
-          : printer,
+        printer.id === printerId ? { ...printer, profile: { ...sanitizedProfile } } : printer,
       )
 
       printers.value = nextPrinters
@@ -277,7 +283,10 @@ export const usePrinterStore = defineStore('printer', () => {
     const [nextPrinterInfo, nextObjectNames, nextTemperatureStore] = await Promise.all([
       client.getPrinterInfo(),
       client.listObjects(),
-      client.getTemperatureStore().then(trimTemperatureStore).catch(() => ({})),
+      client
+        .getTemperatureStore()
+        .then(trimTemperatureStore)
+        .catch(() => ({})),
     ])
     printerInfo.value = nextPrinterInfo
     objectNames.value = nextObjectNames
@@ -305,7 +314,7 @@ export const usePrinterStore = defineStore('printer', () => {
     activeFilename = filename
 
     try {
-      metadata.value = await client?.getMetadata(filename) ?? null
+      metadata.value = (await client?.getMetadata(filename)) ?? null
     } catch {
       metadata.value = null
     }
@@ -336,7 +345,11 @@ export const usePrinterStore = defineStore('printer', () => {
       }
       case 'notify_klippy_disconnected': {
         if (serverInfo.value) {
-          serverInfo.value = { ...serverInfo.value, klippy_state: 'disconnected', klippy_connected: false }
+          serverInfo.value = {
+            ...serverInfo.value,
+            klippy_state: 'disconnected',
+            klippy_connected: false,
+          }
         }
         startReadyPolling()
         break
@@ -457,11 +470,17 @@ export const usePrinterStore = defineStore('printer', () => {
   }
 
   async function setExtruderTemperature(target: number) {
-    await runGcodeScript(`SET_HEATER_TEMPERATURE HEATER=extruder TARGET=${Math.max(target, 0)}`, 'heat')
+    await runGcodeScript(
+      `SET_HEATER_TEMPERATURE HEATER=extruder TARGET=${Math.max(target, 0)}`,
+      'heat',
+    )
   }
 
   async function setBedTemperature(target: number) {
-    await runGcodeScript(`SET_HEATER_TEMPERATURE HEATER=heater_bed TARGET=${Math.max(target, 0)}`, 'heat')
+    await runGcodeScript(
+      `SET_HEATER_TEMPERATURE HEATER=heater_bed TARGET=${Math.max(target, 0)}`,
+      'heat',
+    )
   }
 
   async function turnOffHeaters() {
@@ -588,18 +607,22 @@ export const usePrinterStore = defineStore('printer', () => {
     maximum: number | undefined,
   ) {
     if (
-      typeof position !== 'number'
-      || typeof minimum !== 'number'
-      || typeof maximum !== 'number'
+      typeof position !== 'number' ||
+      typeof minimum !== 'number' ||
+      typeof maximum !== 'number'
     ) {
       return distance
     }
 
     if (distance > 0) {
-      return Number(Math.min(distance, Math.max(maximum - JOG_BOUNDARY_EPSILON - position, 0)).toFixed(3))
+      return Number(
+        Math.min(distance, Math.max(maximum - JOG_BOUNDARY_EPSILON - position, 0)).toFixed(3),
+      )
     }
 
-    return Number(Math.max(distance, Math.min(minimum + JOG_BOUNDARY_EPSILON - position, 0)).toFixed(3))
+    return Number(
+      Math.max(distance, Math.min(minimum + JOG_BOUNDARY_EPSILON - position, 0)).toFixed(3),
+    )
   }
 
   async function setFanSpeed(fanName: string, speedPercent: number) {
@@ -716,7 +739,9 @@ function buildSubscribedObjects(objectNames: string[]) {
 }
 
 function getControllableFanNames(objectNames: string[]) {
-  return objectNames.filter((objectName) => objectName === 'fan' || objectName.startsWith('fan_generic '))
+  return objectNames.filter(
+    (objectName) => objectName === 'fan' || objectName.startsWith('fan_generic '),
+  )
 }
 
 function loadPrinterRegistry() {
@@ -735,9 +760,10 @@ function loadPrinterRegistry() {
           profile: sanitizeProfile(printer.profile),
         }))
       const activePrinterId =
-        typeof parsed.activePrinterId === 'string' && printers.some((printer) => printer.id === parsed.activePrinterId)
+        typeof parsed.activePrinterId === 'string' &&
+        printers.some((printer) => printer.id === parsed.activePrinterId)
           ? parsed.activePrinterId
-          : printers[0]?.id ?? null
+          : (printers[0]?.id ?? null)
 
       return { printers, activePrinterId }
     } catch {
@@ -823,7 +849,9 @@ function parseOutOfRangeAxisPosition(error: unknown, axisIndex: number) {
     return null
   }
 
-  const match = error.message.match(/Move out of range:\s*(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)/)
+  const match = error.message.match(
+    /Move out of range:\s*(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)/,
+  )
 
   if (!match) {
     return null

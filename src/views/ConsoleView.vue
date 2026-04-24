@@ -3,8 +3,8 @@
     <p class="eyebrow">Console</p>
     <h1>Console view is staged.</h1>
     <p>
-      This tab will become a read-only stream first using `notify_gcode_response`, then later support
-      command entry with `printer.gcode.script`.
+      This tab will become a read-only stream first using `notify_gcode_response`, then later
+      support command entry with `printer.gcode.script`.
     </p>
 
     <article class="placeholder-terminal">

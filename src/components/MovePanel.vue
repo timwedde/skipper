@@ -81,7 +81,8 @@ onBeforeUnmount(() => {
           <p class="eyebrow">Move</p>
           <h2>Jog Toolhead</h2>
           <p class="panel-reading">
-            X {{ formatPosition(position.x) }} / Y {{ formatPosition(position.y) }} / Z {{ formatPosition(position.z) }}
+            X {{ formatPosition(position.x) }} / Y {{ formatPosition(position.y) }} / Z
+            {{ formatPosition(position.z) }}
           </p>
         </div>
         <button class="ghost-button" type="button" @click="emit('close')">Close</button>
@@ -176,7 +177,9 @@ onBeforeUnmount(() => {
         </section>
       </div>
 
-      <p v-if="store.motionCommandActive" class="disabled-message">Unavailable while homing or leveling is running.</p>
+      <p v-if="store.motionCommandActive" class="disabled-message">
+        Unavailable while homing or leveling is running.
+      </p>
       <p v-if="store.commandError" class="error-message">{{ store.commandError }}</p>
     </section>
   </div>
@@ -365,7 +368,9 @@ h3 {
       rgba(140, 108, 255, 0.42)
     ),
     linear-gradient(180deg, rgba(43, 33, 79, 0.95), rgba(25, 20, 45, 0.98));
-  background-size: 220% 220%, 100% 100%;
+  background-size:
+    220% 220%,
+    100% 100%;
   box-shadow:
     inset 0 0 0 1px rgba(140, 108, 255, 0.3),
     0 0 0 1px rgba(140, 108, 255, 0.24),
@@ -402,17 +407,23 @@ h3 {
 
 @keyframes jog-button-running {
   0% {
-    background-position: 0% 50%, 0 0;
+    background-position:
+      0% 50%,
+      0 0;
     filter: brightness(1);
   }
 
   50% {
-    background-position: 100% 50%, 0 0;
+    background-position:
+      100% 50%,
+      0 0;
     filter: brightness(1.08);
   }
 
   100% {
-    background-position: 200% 50%, 0 0;
+    background-position:
+      200% 50%,
+      0 0;
     filter: brightness(1);
   }
 }

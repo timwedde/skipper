@@ -135,11 +135,15 @@ export class MoonrakerClient {
   }
 
   async getTemperatureStore() {
-    return this.httpGet<MoonrakerTemperatureStore>('/server/temperature_store?include_monitors=false')
+    return this.httpGet<MoonrakerTemperatureStore>(
+      '/server/temperature_store?include_monitors=false',
+    )
   }
 
   async getMetadata(filename: string) {
-    return this.httpGet<PrintMetadata>(`/server/files/metadata?filename=${encodeURIComponent(filename)}`)
+    return this.httpGet<PrintMetadata>(
+      `/server/files/metadata?filename=${encodeURIComponent(filename)}`,
+    )
   }
 
   async runGcodeScript(script: string) {
@@ -233,7 +237,10 @@ export class MoonrakerClient {
   }
 
   private handleSocketMessage(rawData: string) {
-    const message = JSON.parse(rawData) as JsonRpcSuccess<unknown> | JsonRpcError | NotificationMessage
+    const message = JSON.parse(rawData) as
+      | JsonRpcSuccess<unknown>
+      | JsonRpcError
+      | NotificationMessage
 
     if ('id' in message && message.id !== undefined) {
       if (typeof message.id !== 'number') {

@@ -21,7 +21,11 @@ const isConnectionPanelOpen = ref(false)
       <div>
         <span class="label">Endpoint</span>
         <strong>
-          {{ store.profile.host ? `${store.profile.useTls ? 'https' : 'http'}://${store.profile.host}:${store.profile.port}` : 'Not configured' }}
+          {{
+            store.profile.host
+              ? `${store.profile.useTls ? 'https' : 'http'}://${store.profile.host}:${store.profile.port}`
+              : 'Not configured'
+          }}
         </strong>
       </div>
       <div>
@@ -38,7 +42,11 @@ const isConnectionPanelOpen = ref(false)
       <div>
         <span class="label">Authorization info</span>
         <strong>
-          {{ store.accessInfo ? `${store.accessInfo.trusted ? 'Trusted' : 'Restricted'}${store.accessInfo.login_required ? ' / Login required' : ''}` : 'Unknown until connected' }}
+          {{
+            store.accessInfo
+              ? `${store.accessInfo.trusted ? 'Trusted' : 'Restricted'}${store.accessInfo.login_required ? ' / Login required' : ''}`
+              : 'Unknown until connected'
+          }}
         </strong>
       </div>
       <button class="primary-button" type="button" @click="isConnectionPanelOpen = true">

@@ -161,7 +161,9 @@ function volumeRateToFeedRate(value: number) {
         <div>
           <p class="eyebrow">Extrude</p>
           <h2>Filament Control</h2>
-          <p class="panel-reading">{{ currentTemperature.toFixed(1) }} / {{ targetTemperature.toFixed(0) }}°C</p>
+          <p class="panel-reading">
+            {{ currentTemperature.toFixed(1) }} / {{ targetTemperature.toFixed(0) }}°C
+          </p>
         </div>
         <button class="ghost-button" type="button" @click="emit('close')">Close</button>
       </header>
@@ -204,7 +206,15 @@ function volumeRateToFeedRate(value: number) {
         <label class="field">
           <span>Length</span>
           <div class="input-wrap">
-            <input v-model.number="length" type="number" min="0.1" max="200" step="0.1" :disabled="controlsDisabled" @blur="normalizeLength" />
+            <input
+              v-model.number="length"
+              type="number"
+              min="0.1"
+              max="200"
+              step="0.1"
+              :disabled="controlsDisabled"
+              @blur="normalizeLength"
+            />
             <small>mm</small>
           </div>
         </label>
@@ -396,7 +406,9 @@ input:focus {
 }
 
 .action-button.active {
-  background-size: 220% 220%, 100% 100%;
+  background-size:
+    220% 220%,
+    100% 100%;
   box-shadow:
     inset 0 0 0 1px rgba(84, 217, 255, 0.28),
     0 0 0 1px rgba(84, 217, 255, 0.24),
@@ -413,13 +425,23 @@ input:focus {
 
 .action-button.extrude.active {
   background:
-    linear-gradient(120deg, rgba(84, 217, 255, 0.4), rgba(51, 135, 180, 0.18), rgba(84, 217, 255, 0.4)),
+    linear-gradient(
+      120deg,
+      rgba(84, 217, 255, 0.4),
+      rgba(51, 135, 180, 0.18),
+      rgba(84, 217, 255, 0.4)
+    ),
     linear-gradient(180deg, rgba(30, 39, 65, 0.95), rgba(18, 24, 40, 0.98));
 }
 
 .action-button.retract.active {
   background:
-    linear-gradient(120deg, rgba(255, 157, 84, 0.4), rgba(182, 97, 42, 0.18), rgba(255, 157, 84, 0.4)),
+    linear-gradient(
+      120deg,
+      rgba(255, 157, 84, 0.4),
+      rgba(182, 97, 42, 0.18),
+      rgba(255, 157, 84, 0.4)
+    ),
     linear-gradient(180deg, rgba(30, 39, 65, 0.95), rgba(18, 24, 40, 0.98));
 }
 
@@ -449,17 +471,23 @@ input:focus {
 
 @keyframes extrusion-running {
   0% {
-    background-position: 0% 50%, 0 0;
+    background-position:
+      0% 50%,
+      0 0;
     filter: brightness(1);
   }
 
   50% {
-    background-position: 100% 50%, 0 0;
+    background-position:
+      100% 50%,
+      0 0;
     filter: brightness(1.08);
   }
 
   100% {
-    background-position: 200% 50%, 0 0;
+    background-position:
+      200% 50%,
+      0 0;
     filter: brightness(1);
   }
 }
