@@ -34,6 +34,7 @@ const activePreviewActionPath = ref('')
 const pendingDeletePath = ref('')
 const isDeleting = ref(false)
 const deleteError = ref('')
+const isMobileTitleExpanded = ref(false)
 
 const thumbnailUrls = ref<Record<string, string>>({})
 const thumbnailLoadFailures = ref<Record<string, boolean>>({})
@@ -127,6 +128,7 @@ watch(currentRelativePath, () => {
 watch(selectedFilePath, (path) => {
   activePreviewActionPath.value = ''
   metadataError.value = ''
+  isMobileTitleExpanded.value = false
 
   if (!path || !store.isConnected) {
     selectedFileMetadata.value = null
@@ -172,7 +174,12 @@ function selectFile(path: string) {
 }
 
 function closeSelection() {
+  isMobileTitleExpanded.value = false
   clearSelection()
+}
+
+function toggleMobileTitleExpanded() {
+  isMobileTitleExpanded.value = !isMobileTitleExpanded.value
 }
 
 function syncDesktopPointerState() {
@@ -864,7 +871,16 @@ function getDeleteLabel(path: string) {
         <div class="detail-header">
           <div class="detail-header-copy">
             <p class="eyebrow">File</p>
-            <h2>{{ selectedFileDetails.filename || selectedFileDetails.path }}</h2>
+            <h2>
+              <button
+                class="detail-title-button"
+                :class="{ expanded: isMobileTitleExpanded }"
+                type="button"
+                @click="toggleMobileTitleExpanded"
+              >
+                <span>{{ selectedFileDetails.filename || selectedFileDetails.path }}</span>
+              </button>
+            </h2>
           </div>
           <button class="ghost-button detail-close-button" type="button" @click="closeSelection">
             Close
@@ -1337,6 +1353,16 @@ h2,
   min-width: 0;
 }
 
+.detail-title-button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+
 .detail-header h2 {
   font-size: 1.3rem;
   line-height: 1.1;
@@ -1476,15 +1502,29 @@ h2,
 .mobile-detail {
   position: relative;
   width: min(100%, 34rem);
-  max-height: min(88vh, 50rem);
+  max-height: min(calc(var(--app-height) - 2rem), 50rem);
   overflow-y: auto;
   animation: mobile-detail-enter 220ms ease-out;
+  overscroll-behavior: contain;
 }
 
 .mobile-detail .detail-header {
   align-items: flex-start;
   justify-content: space-between;
   padding-right: 4.9rem;
+}
+
+.mobile-detail .detail-title-button > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.mobile-detail .detail-title-button.expanded > span {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: unset;
 }
 
 .detail-close-button {
@@ -1563,6 +1603,10 @@ h2,
 
   .mobile-detail-backdrop {
     display: none;
+  }
+
+  .detail-title-button {
+    pointer-events: none;
   }
 
   .file-list {
