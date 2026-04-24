@@ -51,13 +51,27 @@ function persistDraft() {
   return store.createPrinter({ ...draft })
 }
 
-function save() {
+async function save() {
   if (!canSubmit.value) {
     return
   }
 
+  const shouldReconnectActivePrinter =
+    Boolean(props.printerId) && props.printerId === store.activePrinterId
   const printerId = persistDraft()
-  void store.activatePrinter(printerId).catch(() => undefined)
+
+  if (shouldReconnectActivePrinter) {
+    store.disconnect(false)
+  }
+
+  if (shouldReconnectActivePrinter || !props.printerId) {
+    try {
+      await store.activatePrinter(printerId)
+    } catch {
+      // Keep the updated printer saved even if reconnect fails.
+    }
+  }
+
   emit('saved', printerId)
   emit('close')
 }
