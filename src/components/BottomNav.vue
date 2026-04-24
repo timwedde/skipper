@@ -11,7 +11,6 @@ const items = [
   { path: 'print', label: 'Print', icon: '▦' },
   { path: 'files', label: 'Files', icon: '□' },
   { path: 'console', label: 'Console', icon: '>_' },
-  { path: 'settings', label: 'Settings', icon: '◎' },
 ]
 </script>
 
@@ -35,7 +34,7 @@ const items = [
   position: sticky;
   bottom: 0;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.5rem;
   padding: 0.85rem 0.9rem calc(0.85rem + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid rgba(132, 149, 188, 0.14);
