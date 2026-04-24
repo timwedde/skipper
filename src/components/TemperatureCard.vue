@@ -12,6 +12,7 @@ const props = defineProps<{
   latestEventTime: number | null
   latestEventReceivedAt: number | null
   interactive?: boolean
+  disabled?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -19,6 +20,7 @@ const emit = defineEmits<{
 }>()
 
 const heatingActive = computed(() => (props.target ?? 0) > 0)
+const isInteractive = computed(() => Boolean(props.interactive) && !props.disabled)
 
 const WINDOW_SECONDS = 300
 const GRAPH_UPDATE_INTERVAL_MS = 500
@@ -171,15 +173,24 @@ function smoothTemperatureSeries(series: TemperatureSample[]) {
     }
   })
 }
+
+function handleClick() {
+  if (!isInteractive.value) {
+    return
+  }
+
+  emit('click')
+}
 </script>
 
 <template>
   <button
     class="temp-card"
-    :class="{ interactive: interactive }"
+    :class="{ interactive: isInteractive, disabled: disabled }"
     :style="{ '--accent': color }"
     type="button"
-    @click="emit('click')"
+    :disabled="disabled"
+    @click="handleClick"
   >
     <div class="card-header">
       <p>{{ title }}</p>
@@ -223,6 +234,10 @@ function smoothTemperatureSeries(series: TemperatureSample[]) {
 
 .temp-card.interactive:hover {
   border-color: rgba(112, 130, 168, 0.28);
+}
+
+.temp-card.disabled {
+  cursor: default;
 }
 
 .card-header,

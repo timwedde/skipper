@@ -76,12 +76,13 @@ const machineActions = [
       :class="{
         'button-card': action.available,
         disabled:
-          (action.action === 'move' && motionCommandActive) ||
+          ((action.action === 'move' || action.action === 'extrude') && motionCommandActive) ||
           (action.requiresHomed && !isFullyHomed),
       }"
       :type="action.available ? 'button' : undefined"
       :disabled="
-        (action.action === 'move' && motionCommandActive) || (action.requiresHomed && !isFullyHomed)
+        ((action.action === 'move' || action.action === 'extrude') && motionCommandActive) ||
+        (action.requiresHomed && !isFullyHomed)
       "
       @click="action.available && emit('action', action.action)"
     >
