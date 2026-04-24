@@ -2,6 +2,9 @@ import type {
   AccessInfo,
   ConnectionProfile,
   LoginResponse,
+  MoonrakerDirectoryResult,
+  MoonrakerFileActionResult,
+  MoonrakerFileRoot,
   MoonrakerTemperatureStore,
   NotificationMessage,
   ObjectQueryResult,
@@ -146,6 +149,22 @@ export class MoonrakerClient {
     )
   }
 
+  async getDirectory(path: string, extended = true) {
+    return this.httpGet<MoonrakerDirectoryResult>(
+      `/server/files/directory?path=${encodeURIComponent(path)}&extended=${extended}`,
+    )
+  }
+
+  async deleteFile(root: MoonrakerFileRoot, path: string) {
+    return this.httpDelete<MoonrakerFileActionResult>(
+      `/server/files/${encodeURIComponent(root)}/${encodePathSegments(path)}`,
+    )
+  }
+
+  async downloadFile(root: MoonrakerFileRoot, path: string) {
+    return this.httpGetBlob(`/server/files/${encodeURIComponent(root)}/${encodePathSegments(path)}`)
+  }
+
   async runGcodeScript(script: string) {
     return this.httpPost<string>('/printer/gcode/script', { script })
   }
@@ -206,6 +225,28 @@ export class MoonrakerClient {
     })
 
     return this.unwrapHttpResult<T>(response)
+  }
+
+  private async httpDelete<T>(path: string) {
+    const response = await fetch(this.buildHttpUrl(path), {
+      method: 'DELETE',
+      headers: this.buildHeaders(),
+    })
+
+    return this.unwrapHttpResult<T>(response)
+  }
+
+  private async httpGetBlob(path: string) {
+    const response = await fetch(this.buildHttpUrl(path), {
+      headers: this.buildHeaders(),
+    })
+
+    if (!response.ok) {
+      const payload = (await safeParseJson(response)) as { error?: { message?: string } } | null
+      throw new Error(payload?.error?.message ?? `Moonraker request failed with ${response.status}`)
+    }
+
+    return response.blob()
   }
 
   private buildHeaders() {
@@ -284,4 +325,25 @@ export class MoonrakerClient {
     const protocol = this.profile.useTls ? 'wss' : 'ws'
     return `${protocol}://${this.profile.host}:${this.profile.port}${path}`
   }
+}
+
+async function safeParseJson(response: Response) {
+  const contentType = response.headers.get('content-type') ?? ''
+  if (!contentType.includes('application/json')) {
+    return null
+  }
+
+  try {
+    return await response.json()
+  } catch {
+    return null
+  }
+}
+
+function encodePathSegments(path: string) {
+  return path
+    .split('/')
+    .filter((segment) => segment.length > 0)
+    .map((segment) => encodeURIComponent(segment))
+    .join('/')
 }

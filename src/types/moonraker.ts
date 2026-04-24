@@ -88,6 +88,40 @@ export interface PrintMetadata {
   thumbnails?: PrintMetadataThumbnail[]
 }
 
+export type MoonrakerFileRoot = 'gcodes' | 'config' | 'logs' | string
+
+export interface MoonrakerDirectoryInfo {
+  modified: number
+  size: number
+  permissions: string
+  dirname: string
+}
+
+export interface MoonrakerFileInfo extends PrintMetadata {
+  modified: number
+  size: number
+  permissions: string
+  filename: string
+}
+
+export interface MoonrakerDirectoryResult {
+  dirs: MoonrakerDirectoryInfo[]
+  files: MoonrakerFileInfo[]
+}
+
+export interface MoonrakerFileActionItem {
+  path: string
+  root: MoonrakerFileRoot
+  modified: number
+  size: number
+  permissions: string
+}
+
+export interface MoonrakerFileActionResult {
+  item: MoonrakerFileActionItem
+  action: string
+}
+
 export interface PrinterObjectMap {
   webhooks?: {
     state?: string
