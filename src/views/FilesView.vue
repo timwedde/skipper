@@ -34,6 +34,7 @@ const metadataError = ref('')
 const isDesktopPointer = ref(false)
 const activePreviewActionPath = ref('')
 const pendingDeletePath = ref('')
+const pendingStartPrintPath = ref('')
 const isDeleting = ref(false)
 const deleteError = ref('')
 const isMobileTitleExpanded = ref(false)
@@ -251,16 +252,33 @@ function requestDelete(path: string) {
   deleteError.value = ''
 }
 
-async function handleStartPrint() {
-  const selected = selectedFileDetails.value
-  if (!selected || startPrintBusy.value) {
+function requestStartPrint(path: string) {
+  if (startPrintBusy.value) {
+    return
+  }
+
+  pendingStartPrintPath.value = path
+  startPrintError.value = ''
+}
+
+function cancelStartPrint() {
+  if (startPrintBusy.value) {
+    return
+  }
+
+  pendingStartPrintPath.value = ''
+}
+
+async function confirmStartPrint() {
+  if (!pendingStartPrintPath.value || startPrintBusy.value) {
     return
   }
 
   startPrintError.value = ''
 
   try {
-    await store.startPrint(selected.path)
+    await store.startPrint(pendingStartPrintPath.value)
+    pendingStartPrintPath.value = ''
 
     if (store.activePrinterId) {
       await router.push(`/printer/${store.activePrinterId}/print`)
@@ -473,6 +491,7 @@ function clearSelection() {
   selectedFileMetadataPath.value = ''
   isMetadataLoading.value = false
   metadataError.value = ''
+  pendingStartPrintPath.value = ''
   pendingDeletePath.value = ''
   deleteError.value = ''
 }
@@ -814,24 +833,6 @@ function getDeleteLabel(path: string) {
                 </div>
               </div>
 
-              <div class="detail-action-group">
-                <button
-                  class="primary-button"
-                  type="button"
-                  :disabled="!canStartSelectedFile"
-                  @click="handleStartPrint"
-                >
-                  {{ startPrintLabel }}
-                </button>
-                <button
-                  class="ghost-button"
-                  type="button"
-                  @click="requestDelete(selectedFileDetails.path)"
-                >
-                  Delete File
-                </button>
-              </div>
-
               <p v-if="startPrintError" class="error-banner compact">{{ startPrintError }}</p>
               <p v-else-if="startPrintHelper" class="helper-copy">{{ startPrintHelper }}</p>
 
@@ -863,6 +864,14 @@ function getDeleteLabel(path: string) {
                   v-if="activePreviewActionPath === selectedFileDetails.path"
                   class="detail-preview-overlay"
                 >
+                  <button
+                    class="primary-button"
+                    type="button"
+                    :disabled="!canStartSelectedFile"
+                    @click.stop="requestStartPrint(selectedFileDetails.path)"
+                  >
+                    {{ startPrintLabel }}
+                  </button>
                   <button
                     class="danger-button"
                     type="button"
@@ -961,24 +970,6 @@ function getDeleteLabel(path: string) {
           </button>
         </div>
 
-        <div class="detail-action-group">
-          <button
-            class="primary-button"
-            type="button"
-            :disabled="!canStartSelectedFile"
-            @click="handleStartPrint"
-          >
-            {{ startPrintLabel }}
-          </button>
-          <button
-            class="ghost-button"
-            type="button"
-            @click="requestDelete(selectedFileDetails.path)"
-          >
-            Delete File
-          </button>
-        </div>
-
         <p v-if="startPrintError" class="error-banner compact">{{ startPrintError }}</p>
         <p v-else-if="startPrintHelper" class="helper-copy">{{ startPrintHelper }}</p>
 
@@ -1010,6 +1001,14 @@ function getDeleteLabel(path: string) {
             class="detail-preview-overlay"
             @click="hidePreviewActions(selectedFileDetails.path)"
           >
+            <button
+              class="primary-button"
+              type="button"
+              :disabled="!canStartSelectedFile"
+              @click.stop="requestStartPrint(selectedFileDetails.path)"
+            >
+              {{ startPrintLabel }}
+            </button>
             <button
               class="danger-button"
               type="button"
@@ -1091,6 +1090,43 @@ function getDeleteLabel(path: string) {
         <div class="dialog-actions">
           <button class="danger-button" type="button" :disabled="isDeleting" @click="confirmDelete">
             {{ isDeleting ? 'Deleting…' : 'Delete' }}
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <div v-if="pendingStartPrintPath" class="dialog-backdrop" @click.self="cancelStartPrint">
+      <section class="dialog">
+        <header class="dialog-header">
+          <div>
+            <p class="eyebrow">Start Print</p>
+            <h2>Start {{ getDeleteLabel(pendingStartPrintPath) }}</h2>
+          </div>
+          <button
+            class="ghost-button"
+            type="button"
+            :disabled="startPrintBusy"
+            @click="cancelStartPrint"
+          >
+            Cancel
+          </button>
+        </header>
+
+        <p class="dialog-copy">
+          This adds the selected file to Moonraker's queue, jumps it to the front, and starts it as
+          the next job.
+        </p>
+
+        <p v-if="startPrintError" class="error-banner compact">{{ startPrintError }}</p>
+
+        <div class="dialog-actions">
+          <button
+            class="primary-button"
+            type="button"
+            :disabled="startPrintBusy"
+            @click="confirmStartPrint"
+          >
+            {{ startPrintLabel }}
           </button>
         </div>
       </section>
@@ -1462,12 +1498,6 @@ h2,
   gap: 1rem;
 }
 
-.detail-action-group {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.75rem;
-}
-
 .detail-header-copy {
   min-width: 0;
 }
@@ -1535,15 +1565,21 @@ h2,
   position: absolute;
   inset: 0;
   display: grid;
-  place-items: center;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  align-content: center;
+  gap: 0.85rem;
   padding: 1rem;
   border-radius: inherit;
   background: rgba(3, 6, 14, 0.68);
   backdrop-filter: blur(6px);
 }
 
+.detail-preview-overlay .primary-button,
 .detail-preview-overlay .danger-button {
-  min-width: min(100%, 12rem);
+  width: 100%;
+  min-width: 0;
+  min-height: 3rem;
 }
 
 .detail-metrics {
@@ -1698,12 +1734,6 @@ h2,
 @media (min-width: 760px) {
   .file-list {
     grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
-  }
-}
-
-@media (max-width: 520px) {
-  .detail-action-group {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 

@@ -14,10 +14,22 @@ const emit = defineEmits<{
 
 const store = usePrinterStore()
 const cancelBusy = computed(() => store.activeCommands.includes('print-cancel'))
+const hardStopBusy = computed(() => store.activeCommands.includes('print-hard-stop'))
+const panelBusy = computed(() => cancelBusy.value || hardStopBusy.value)
 
 async function confirmCancel() {
   try {
     await store.cancelPrint()
+    emit('confirmed')
+    emit('close')
+  } catch {
+    return
+  }
+}
+
+async function confirmEmergencyStop() {
+  try {
+    await store.emergencyStopPrint()
     emit('confirmed')
     emit('close')
   } catch {
@@ -34,24 +46,38 @@ async function confirmCancel() {
           <p class="eyebrow">Stop Print</p>
           <h2>Cancel current job</h2>
         </div>
-        <button class="ghost-button" type="button" :disabled="cancelBusy" @click="emit('close')">
+        <button class="ghost-button" type="button" :disabled="panelBusy" @click="emit('close')">
           Keep Printing
         </button>
       </header>
 
       <p class="message">
-        This cancels the active print. Any partially printed part will need to be restarted from the
-        Files tab.
+        Stop requests a normal cancel. If the printer is stuck in queue load or pre-heat, use
+        Emergency Stop to immediately halt Klippy instead.
       </p>
 
       <div class="action-row">
-        <button class="ghost-button" type="button" :disabled="cancelBusy" @click="emit('close')">
+        <button class="ghost-button" type="button" :disabled="panelBusy" @click="emit('close')">
           Back
         </button>
-        <button class="danger-button" type="button" :disabled="cancelBusy" @click="confirmCancel">
+        <button class="danger-button" type="button" :disabled="panelBusy" @click="confirmCancel">
           {{ cancelBusy ? 'Stopping…' : 'Stop Print' }}
         </button>
       </div>
+
+      <button
+        class="hard-stop-button"
+        type="button"
+        :disabled="panelBusy || !store.canEmergencyStopPrint"
+        @click="confirmEmergencyStop"
+      >
+        {{ hardStopBusy ? 'Emergency Stopping…' : 'Emergency Stop' }}
+      </button>
+
+      <p class="warning-copy">
+        Emergency Stop forces Klippy into `shutdown`. Recovery requires a restart before printing
+        again.
+      </p>
 
       <p v-if="store.commandError" class="error-message">{{ store.commandError }}</p>
     </section>
@@ -117,7 +143,8 @@ h2 {
 }
 
 .ghost-button,
-.danger-button {
+.danger-button,
+.hard-stop-button {
   border: 0;
   border-radius: 999px;
   color: #f5f7ff;
@@ -136,14 +163,32 @@ h2 {
   font-weight: 700;
 }
 
+.hard-stop-button {
+  width: 100%;
+  margin-top: 0.85rem;
+  background: linear-gradient(180deg, rgba(112, 24, 39, 0.98), rgba(84, 14, 28, 0.98));
+  box-shadow: inset 0 0 0 1px rgba(255, 130, 152, 0.22);
+  font-weight: 700;
+}
+
 .ghost-button:disabled,
-.danger-button:disabled {
+.danger-button:disabled,
+.hard-stop-button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
 
+.warning-copy,
 .error-message {
   margin-top: 1rem;
+}
+
+.warning-copy {
+  color: #ffb2bd;
+  line-height: 1.5;
+}
+
+.error-message {
   color: #ff8495;
 }
 </style>

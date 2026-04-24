@@ -175,6 +175,23 @@ export class MoonrakerClient {
     return this.httpPost<JobQueueStatus>('/server/job_queue/start', {})
   }
 
+  async pauseJobQueue() {
+    return this.httpPost<JobQueueStatus>('/server/job_queue/pause', {})
+  }
+
+  async removeQueuedJobs(jobIds: string[] = [], all = false) {
+    const searchParams = new URLSearchParams()
+
+    if (all) {
+      searchParams.set('all', 'true')
+    } else if (jobIds.length > 0) {
+      searchParams.set('job_ids', jobIds.join(','))
+    }
+
+    const query = searchParams.toString()
+    return this.httpDelete<JobQueueStatus>(`/server/job_queue/job${query ? `?${query}` : ''}`)
+  }
+
   async pausePrint() {
     return this.httpPost<string>('/printer/print/pause', {})
   }
@@ -185,6 +202,10 @@ export class MoonrakerClient {
 
   async cancelPrint() {
     return this.httpPost<string>('/printer/print/cancel', {})
+  }
+
+  async emergencyStop() {
+    return this.httpPost<string>('/printer/emergency_stop', {})
   }
 
   async deleteFile(root: MoonrakerFileRoot, path: string) {

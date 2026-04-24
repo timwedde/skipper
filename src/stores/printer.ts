@@ -136,6 +136,9 @@ export const usePrinterStore = defineStore('printer', () => {
       (isPrinting.value || isPaused.value || isQueueStarting.value) &&
       !activeCommands.value.includes('print-cancel'),
   )
+  const canEmergencyStopPrint = computed(
+    () => isPrintControllable.value && !activeCommands.value.includes('print-hard-stop'),
+  )
   const currentLayer = computed(() => status.value.print_stats?.info?.current_layer ?? null)
   const totalLayer = computed(() => status.value.print_stats?.info?.total_layer ?? null)
   const etaSeconds = computed(() => {
@@ -831,8 +834,50 @@ export const usePrinterStore = defineStore('printer', () => {
 
     await runClientCommand(
       'print-cancel',
-      (nextClient) => nextClient.cancelPrint(),
+      async (nextClient) => {
+        if (isQueueStarting.value) {
+          const queueAfterPause = await nextClient.pauseJobQueue()
+          jobQueue.value = queueAfterPause
+
+          const jobToRemove = queueAfterPause.queued_jobs[0]
+          if (jobToRemove) {
+            const queueAfterRemoval = await nextClient.removeQueuedJobs([jobToRemove.job_id])
+            jobQueue.value = queueAfterRemoval
+          }
+
+          if (isPrinting.value || isPaused.value) {
+            await nextClient.cancelPrint()
+          }
+
+          return 'ok'
+        }
+
+        return nextClient.cancelPrint()
+      },
       'Unable to stop print',
+      { lingerMs: 1200, refreshQueueAfter: true },
+    )
+  }
+
+  async function emergencyStopPrint() {
+    if (!isPrintControllable.value) {
+      throw new Error('No active print to emergency stop')
+    }
+
+    await runClientCommand(
+      'print-hard-stop',
+      async (nextClient) => {
+        await nextClient.emergencyStop()
+        if (serverInfo.value) {
+          serverInfo.value = {
+            ...serverInfo.value,
+            klippy_state: 'shutdown',
+            klippy_connected: false,
+          }
+        }
+        return 'ok'
+      },
+      'Emergency stop failed',
       { lingerMs: 1200, refreshQueueAfter: true },
     )
   }
@@ -1068,6 +1113,7 @@ export const usePrinterStore = defineStore('printer', () => {
     canPausePrint,
     canResumePrint,
     canCancelPrint,
+    canEmergencyStopPrint,
     currentLayer,
     totalLayer,
     etaSeconds,
@@ -1099,6 +1145,7 @@ export const usePrinterStore = defineStore('printer', () => {
     pausePrint,
     resumePrint,
     cancelPrint,
+    emergencyStopPrint,
     shutdownMachine,
     setFanSpeed,
     getFanStatus,
