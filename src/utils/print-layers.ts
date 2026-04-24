@@ -29,6 +29,34 @@ function getLayerDerivationMetadata(
   }
 }
 
+function shouldTreatCurrentLayerAsStartupValue(
+  currentLayer: number,
+  status: PrinterObjectMap | null | undefined,
+) {
+  if (currentLayer <= 1) {
+    return false
+  }
+
+  const printState = status?.print_stats?.state
+  const isPaused = printState === 'paused'
+  if (isPaused) {
+    return false
+  }
+
+  const isActive = status?.virtual_sdcard?.is_active === true
+  if (!isActive) {
+    return false
+  }
+
+  const filePosition = status?.virtual_sdcard?.file_position
+  const progress = status?.virtual_sdcard?.progress ?? status?.display_status?.progress
+
+  return (
+    (isFiniteNumber(filePosition) && filePosition <= 0) ||
+    (isFiniteNumber(progress) && progress <= 0.01)
+  )
+}
+
 function deriveTotalLayer(metadata: PrintMetadata | null | undefined) {
   const layerMetadata = getLayerDerivationMetadata(metadata)
   if (!layerMetadata) {
@@ -64,13 +92,16 @@ export function resolveCurrentLayer(
 ) {
   const macroCurrentLayer = status?.print_stats?.info?.current_layer
   if (isFiniteNumber(macroCurrentLayer) && macroCurrentLayer > 0) {
+    if (shouldTreatCurrentLayerAsStartupValue(macroCurrentLayer, status)) {
+      return 1
+    }
+
     return macroCurrentLayer
   }
 
   const printState = status?.print_stats?.state
-  const printDuration = status?.print_stats?.print_duration ?? 0
-  const isPrintingOrPaused = printState === 'printing' || printState === 'paused'
-  const isActivePrint = isPrintingOrPaused || printDuration > 0
+  const isPaused = printState === 'paused'
+  const isActivePrint = status?.virtual_sdcard?.is_active === true || isPaused
   const layerMetadata = getLayerDerivationMetadata(metadata)
   if (!isActivePrint || !layerMetadata) {
     return null
@@ -85,17 +116,7 @@ export function resolveCurrentLayer(
     (z - layerMetadata.firstLayerHeight) / layerMetadata.layerHeight + 1,
   )
   const minimumLayer = Math.max(currentLayer, 1)
-  const filePosition = status?.virtual_sdcard?.file_position
-  const progress = status?.virtual_sdcard?.progress ?? status?.display_status?.progress
-
-  // A new print can briefly report the previous job's Z height before the file starts moving.
-  // In that startup window, prefer layer 1 over a stale carried-over estimate.
-  if (
-    minimumLayer > 1 &&
-    isPrintingOrPaused &&
-    ((isFiniteNumber(filePosition) && filePosition <= 0) ||
-      (isFiniteNumber(progress) && progress <= 0.01))
-  ) {
+  if (shouldTreatCurrentLayerAsStartupValue(minimumLayer, status)) {
     return 1
   }
 

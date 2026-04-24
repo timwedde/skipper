@@ -535,11 +535,7 @@ export const usePrinterStore = defineStore('printer', () => {
     const nextStatus: PrinterObjectMap = { ...status.value }
 
     for (const [key, value] of Object.entries(changes)) {
-      const previous = nextStatus[key]
-      nextStatus[key] =
-        previous && typeof previous === 'object' && value && typeof value === 'object'
-          ? { ...(previous as Record<string, unknown>), ...(value as Record<string, unknown>) }
-          : value
+      nextStatus[key] = mergePrinterStatusValue(nextStatus[key], value)
     }
 
     status.value = nextStatus
@@ -568,6 +564,24 @@ export const usePrinterStore = defineStore('printer', () => {
       ...temperatureSeries.value,
       [key]: trimTemperatureSamples(nextSamples, time),
     }
+  }
+
+  function mergePrinterStatusValue(previous: unknown, next: unknown): unknown {
+    if (!isPlainObject(previous) || !isPlainObject(next)) {
+      return next
+    }
+
+    const merged: Record<string, unknown> = { ...previous }
+
+    for (const [key, value] of Object.entries(next)) {
+      merged[key] = mergePrinterStatusValue(merged[key], value)
+    }
+
+    return merged
+  }
+
+  function isPlainObject(value: unknown): value is Record<string, unknown> {
+    return value !== null && typeof value === 'object' && !Array.isArray(value)
   }
 
   function updateEventClock(eventtime: number) {
