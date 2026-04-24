@@ -960,21 +960,33 @@ h1 {
 
 .tone-printing .status-row,
 .tone-printing .progress-value,
-.tone-printing .progress-fill,
+.tone-printing .progress-fill {
+  color: #47d35e;
+}
+
 .tone-printing .card-rail {
   color: #47d35e;
+  background: rgba(71, 211, 94, 0.18);
 }
 
 .tone-paused .status-row,
 .tone-paused .progress-value,
-.tone-paused .progress-fill,
+.tone-paused .progress-fill {
+  color: #f7a132;
+}
+
 .tone-paused .card-rail {
   color: #f7a132;
+  background: rgba(247, 161, 50, 0.18);
 }
 
 .tone-idle .status-row,
 .tone-idle .card-rail {
   color: #39a0ff;
+}
+
+.tone-idle .card-rail {
+  background: #39a0ff;
 }
 
 .tone-offline .status-row,
@@ -984,6 +996,12 @@ h1 {
 .tone-warning .status-row,
 .tone-warning .card-rail {
   color: #9aa3bc;
+}
+
+.tone-offline .card-rail,
+.tone-saved .card-rail,
+.tone-warning .card-rail {
+  background: rgba(154, 163, 188, 0.18);
 }
 
 .dialog-backdrop {
@@ -1148,7 +1166,7 @@ h1 {
   align-self: center;
   min-height: 100%;
   border-radius: 1.15rem;
-  background: color-mix(in srgb, currentColor 88%, rgba(255, 255, 255, 0.06));
+  background: rgba(154, 163, 188, 0.18);
 }
 
 .card-rail svg {
