@@ -39,7 +39,9 @@ const printerCards = computed(() =>
       statusLabel: status.label,
       statusTone: status.tone,
       progress:
-        typeof liveState?.progress === 'number' ? Math.round(liveState.progress * 100) : null,
+        liveState?.hasActivePrint && typeof liveState.progress === 'number'
+          ? Math.round(liveState.progress * 100)
+          : null,
       eta:
         typeof liveState?.etaSeconds === 'number' && liveState.etaSeconds > 0
           ? formatDuration(liveState.etaSeconds)
@@ -287,6 +289,7 @@ function buildActivePrinterState(): PrinterOverviewState {
     reachable: true,
     klippyState: store.serverInfo?.klippy_state ?? 'ready',
     printState: store.printState,
+    hasActivePrint: store.isPrinting || store.isPaused || store.isQueueStarting,
     progress: store.progress,
     etaSeconds: store.etaSeconds,
     currentLayer: store.currentLayer,
@@ -305,9 +308,13 @@ function buildOverviewState(
 ): PrinterOverviewState {
   const progress = status.virtual_sdcard?.progress ?? status.display_status?.progress ?? null
   const printState = status.print_stats?.state ?? status.webhooks?.state ?? 'idle'
+  const hasActivePrint =
+    printState.toLowerCase().includes('print') ||
+    printState.toLowerCase().includes('pause') ||
+    status.virtual_sdcard?.is_active === true
   const printDuration = status.print_stats?.print_duration ?? 0
   const etaSeconds =
-    typeof progress === 'number' && progress > 0
+    hasActivePrint && typeof progress === 'number' && progress > 0
       ? Math.max(printDuration / progress - printDuration, 0)
       : null
 
@@ -315,6 +322,7 @@ function buildOverviewState(
     reachable: true,
     klippyState,
     printState,
+    hasActivePrint,
     progress,
     etaSeconds,
     currentLayer: resolveCurrentLayer(status, metadata),
@@ -330,6 +338,7 @@ function buildOfflineState(): PrinterOverviewState {
     reachable: false,
     klippyState: 'offline',
     printState: 'offline',
+    hasActivePrint: false,
     progress: null,
     etaSeconds: null,
     currentLayer: null,
@@ -423,6 +432,7 @@ type PrinterOverviewState = {
   reachable: boolean
   klippyState: string
   printState: string
+  hasActivePrint: boolean
   progress: number | null
   etaSeconds: number | null
   currentLayer: number | null

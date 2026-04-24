@@ -3,6 +3,7 @@ defineProps<{
   fileName: string
   stateLabel: string
   progress: number
+  showProgress: boolean
   showPrintMetrics: boolean
   etaLabel: string
   estimatedCompletionLabel: string
@@ -10,12 +11,13 @@ defineProps<{
   totalLayer: number | null
   statusMessage: string
   thumbnailUrl?: string
+  showThumbnail?: boolean
 }>()
 </script>
 
 <template>
-  <section class="hero-card">
-    <div class="thumbnail" :class="{ placeholder: !thumbnailUrl }">
+  <section class="hero-card" :class="{ 'hero-card--no-thumbnail': !showThumbnail }">
+    <div v-if="showThumbnail" class="thumbnail" :class="{ placeholder: !thumbnailUrl }">
       <img v-if="thumbnailUrl" :src="thumbnailUrl" :alt="`${fileName} thumbnail`" />
       <template v-else>
         <div class="boat">SKIPPER</div>
@@ -28,7 +30,7 @@ defineProps<{
       <p class="state">{{ stateLabel }}</p>
       <p v-if="statusMessage" class="message">{{ statusMessage }}</p>
 
-      <div class="progress-row">
+      <div v-if="showProgress" class="progress-row">
         <div class="track">
           <div class="fill" :style="{ width: `${Math.round(progress * 100)}%` }"></div>
         </div>
@@ -194,6 +196,10 @@ defineProps<{
   .hero-card {
     grid-template-columns: 15rem minmax(0, 1fr);
     align-items: stretch;
+  }
+
+  .hero-card--no-thumbnail {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .thumbnail {

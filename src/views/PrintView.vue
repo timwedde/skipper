@@ -43,6 +43,11 @@ const statusMessage = computed(
   () => store.status.print_stats?.message || store.printerInfo?.state_message || '',
 )
 const canClearPrintStats = computed(() => store.canClearPrintStats)
+const showHeroThumbnail = computed(() => Boolean(store.status.print_stats?.filename))
+const showHeroProgress = computed(() => store.isPrintControllable)
+const showPrintHelper = computed(
+  () => store.serverInfo?.klippy_state === 'shutdown' || canClearPrintStats.value,
+)
 const printHelperTitle = computed(() => {
   if (store.serverInfo?.klippy_state === 'shutdown') {
     return 'Recovery required'
@@ -336,6 +341,7 @@ function resolveRelativePath(basePath: string, relativePath: string) {
         :file-name="store.currentFile"
         :state-label="store.printState"
         :progress="store.progress"
+        :show-progress="showHeroProgress"
         :show-print-metrics="showPrintMetrics"
         :eta-label="etaLabel"
         :estimated-completion-label="estimatedCompletionLabel"
@@ -343,6 +349,7 @@ function resolveRelativePath(basePath: string, relativePath: string) {
         :total-layer="store.totalLayer"
         :status-message="statusMessage"
         :thumbnail-url="heroThumbnailUrl"
+        :show-thumbnail="showHeroThumbnail"
       />
 
       <PrintControlBar
@@ -358,7 +365,7 @@ function resolveRelativePath(basePath: string, relativePath: string) {
         @resume="handleResumePrint"
         @cancel="openCancelPrintPanel"
       />
-      <section v-else class="print-helper">
+      <section v-else-if="showPrintHelper" class="print-helper">
         <p class="eyebrow">Print Controls</p>
         <h2>{{ printHelperTitle }}</h2>
         <p>{{ printHelperCopy }}</p>
