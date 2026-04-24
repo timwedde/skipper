@@ -711,15 +711,8 @@ h1 {
 
 .printer-card:not(.editing):not([aria-disabled='true']):hover,
 .printer-card:not(.editing):not([aria-disabled='true']):focus-visible {
-  transform: translateY(-2px);
   border-color: rgba(112, 130, 168, 0.28);
-  box-shadow:
-    0 16px 36px rgba(0, 0, 0, 0.28),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.04);
-}
-
-.printer-card:not(.editing):not([aria-disabled='true']):active {
-  transform: translateY(0);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
 }
 
 .media-shell {

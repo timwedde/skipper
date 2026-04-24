@@ -47,4 +47,39 @@ input,
 select {
   font: inherit;
 }
+
+button {
+  transition:
+    transform 140ms ease,
+    background-color 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease,
+    opacity 140ms ease,
+    filter 140ms ease;
+}
+
+button:not(:disabled) {
+  cursor: pointer;
+}
+
+button:hover:not(:disabled),
+button:focus-visible:not(:disabled) {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+button:focus-visible:not(:disabled) {
+  outline: none;
+  box-shadow:
+    0 0 0 2px rgba(9, 13, 24, 0.92),
+    0 0 0 4px rgba(70, 167, 255, 0.5);
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
 </style>
