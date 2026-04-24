@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { MoonrakerClient } from '../services/moonraker'
 import { usePrinterStore } from '../stores/printer'
@@ -29,6 +29,8 @@ const selectedFileMetadata = ref<PrintMetadata | null>(null)
 const selectedFileMetadataPath = ref('')
 const isMetadataLoading = ref(false)
 const metadataError = ref('')
+const isDesktopPointer = ref(false)
+const activePreviewActionPath = ref('')
 const pendingDeletePath = ref('')
 const isDeleting = ref(false)
 const deleteError = ref('')
@@ -41,6 +43,7 @@ let fileClientKey = ''
 let directoryRequestId = 0
 let metadataRequestId = 0
 let thumbnailGeneration = 0
+let desktopPointerQuery: MediaQueryList | null = null
 const pendingThumbnailFetches = new Map<string, Promise<string | null>>()
 
 const isOffline = computed(() => !store.isConnected && !store.isConnecting)
@@ -122,6 +125,7 @@ watch(currentRelativePath, () => {
 })
 
 watch(selectedFilePath, (path) => {
+  activePreviewActionPath.value = ''
   metadataError.value = ''
 
   if (!path || !store.isConnected) {
@@ -135,7 +139,18 @@ watch(selectedFilePath, (path) => {
 })
 
 onBeforeUnmount(() => {
+  desktopPointerQuery?.removeEventListener('change', syncDesktopPointerState)
   resetThumbnailState()
+})
+
+onMounted(() => {
+  if (typeof window === 'undefined') {
+    return
+  }
+
+  desktopPointerQuery = window.matchMedia('(hover: hover) and (pointer: fine)')
+  syncDesktopPointerState()
+  desktopPointerQuery.addEventListener('change', syncDesktopPointerState)
 })
 
 function navigateToDirectory(path: string) {
@@ -160,7 +175,37 @@ function closeSelection() {
   clearSelection()
 }
 
+function syncDesktopPointerState() {
+  isDesktopPointer.value = desktopPointerQuery?.matches ?? false
+  if (isDesktopPointer.value) {
+    activePreviewActionPath.value = ''
+  }
+}
+
+function togglePreviewActions(path: string) {
+  if (isDesktopPointer.value) {
+    return
+  }
+
+  activePreviewActionPath.value = activePreviewActionPath.value === path ? '' : path
+}
+
+function openPreviewActions(path: string) {
+  if (!isDesktopPointer.value) {
+    return
+  }
+
+  activePreviewActionPath.value = path
+}
+
+function hidePreviewActions(path?: string) {
+  if (!path || activePreviewActionPath.value === path) {
+    activePreviewActionPath.value = ''
+  }
+}
+
 function requestDelete(path: string) {
+  activePreviewActionPath.value = ''
   pendingDeletePath.value = path
   deleteError.value = ''
 }
@@ -362,6 +407,7 @@ async function getFileClient() {
 }
 
 function clearSelection() {
+  activePreviewActionPath.value = ''
   selectedFilePath.value = ''
   selectedFileMetadata.value = null
   selectedFileMetadataPath.value = ''
@@ -708,13 +754,42 @@ function getDeleteLabel(path: string) {
                 </div>
               </div>
 
-              <div class="detail-preview" :class="{ placeholder: !selectedPreviewUrl }">
-                <img
-                  v-if="selectedPreviewUrl"
-                  :src="selectedPreviewUrl"
-                  :alt="`${selectedFileDetails.filename} preview`"
-                />
-                <div v-else class="detail-preview-fallback">No preview thumbnail</div>
+              <div
+                class="detail-preview-shell"
+                :class="{
+                  open: activePreviewActionPath === selectedFileDetails.path,
+                }"
+                @mouseenter="openPreviewActions(selectedFileDetails.path)"
+                @mouseleave="hidePreviewActions(selectedFileDetails.path)"
+              >
+                <button
+                  class="detail-preview detail-preview-button"
+                  :class="{
+                    placeholder: !selectedPreviewUrl,
+                    open: activePreviewActionPath === selectedFileDetails.path,
+                  }"
+                  type="button"
+                  @click="togglePreviewActions(selectedFileDetails.path)"
+                >
+                  <img
+                    v-if="selectedPreviewUrl"
+                    :src="selectedPreviewUrl"
+                    :alt="`${selectedFileDetails.filename} preview`"
+                  />
+                  <div v-else class="detail-preview-fallback">No preview thumbnail</div>
+                </button>
+                <div
+                  v-if="activePreviewActionPath === selectedFileDetails.path"
+                  class="detail-preview-overlay"
+                >
+                  <button
+                    class="danger-button"
+                    type="button"
+                    @click.stop="requestDelete(selectedFileDetails.path)"
+                  >
+                    Delete File
+                  </button>
+                </div>
               </div>
 
               <p v-if="metadataError" class="error-banner compact">{{ metadataError }}</p>
@@ -723,10 +798,6 @@ function getDeleteLabel(path: string) {
               </p>
 
               <dl class="detail-metrics">
-                <div>
-                  <dt>Path</dt>
-                  <dd>{{ selectedFileDetails.path }}</dd>
-                </div>
                 <div>
                   <dt>Modified</dt>
                   <dd>{{ formatDate(selectedFileDetails.modified) }}</dd>
@@ -770,16 +841,6 @@ function getDeleteLabel(path: string) {
                   <dd>{{ formatFilamentWeight(selectedFileDetails.filament_weight_total) }}</dd>
                 </div>
               </dl>
-
-              <div class="detail-actions">
-                <button
-                  class="danger-button"
-                  type="button"
-                  @click="requestDelete(selectedFileDetails.path)"
-                >
-                  Delete File
-                </button>
-              </div>
             </template>
             <template v-else>
               <div class="detail-empty-state">
@@ -798,8 +859,12 @@ function getDeleteLabel(path: string) {
       <p>Reconnect to browse printable files from the `gcodes` root.</p>
     </section>
 
-    <div v-if="selectedFileDetails" class="mobile-detail-backdrop" @click.self="closeSelection">
-      <section class="detail-card mobile-detail">
+    <div
+      v-if="selectedFileDetails"
+      class="mobile-detail-backdrop"
+      @click.self="hidePreviewActions()"
+    >
+      <section class="detail-card mobile-detail" @click="hidePreviewActions()">
         <div class="detail-header">
           <div class="detail-header-copy">
             <p class="eyebrow">File</p>
@@ -810,23 +875,48 @@ function getDeleteLabel(path: string) {
           </button>
         </div>
 
-        <div class="detail-preview" :class="{ placeholder: !selectedPreviewUrl }">
-          <img
-            v-if="selectedPreviewUrl"
-            :src="selectedPreviewUrl"
-            :alt="`${selectedFileDetails.filename} preview`"
-          />
-          <div v-else class="detail-preview-fallback">No preview thumbnail</div>
+        <div
+          class="detail-preview-shell"
+          :class="{
+            open: activePreviewActionPath === selectedFileDetails.path,
+          }"
+          @click.stop
+        >
+          <button
+            class="detail-preview detail-preview-button"
+            :class="{
+              placeholder: !selectedPreviewUrl,
+              open: activePreviewActionPath === selectedFileDetails.path,
+            }"
+            type="button"
+            @click="togglePreviewActions(selectedFileDetails.path)"
+          >
+            <img
+              v-if="selectedPreviewUrl"
+              :src="selectedPreviewUrl"
+              :alt="`${selectedFileDetails.filename} preview`"
+            />
+            <div v-else class="detail-preview-fallback">No preview thumbnail</div>
+          </button>
+          <div
+            v-if="activePreviewActionPath === selectedFileDetails.path"
+            class="detail-preview-overlay"
+            @click="hidePreviewActions(selectedFileDetails.path)"
+          >
+            <button
+              class="danger-button"
+              type="button"
+              @click.stop="requestDelete(selectedFileDetails.path)"
+            >
+              Delete File
+            </button>
+          </div>
         </div>
 
         <p v-if="metadataError" class="error-banner compact">{{ metadataError }}</p>
         <p v-else-if="isMetadataLoading" class="helper-copy">Refreshing metadata from Moonraker.</p>
 
         <dl class="detail-metrics">
-          <div>
-            <dt>Path</dt>
-            <dd>{{ selectedFileDetails.path }}</dd>
-          </div>
           <div>
             <dt>Modified</dt>
             <dd>{{ formatDate(selectedFileDetails.modified) }}</dd>
@@ -870,16 +960,6 @@ function getDeleteLabel(path: string) {
             <dd>{{ formatFilamentWeight(selectedFileDetails.filament_weight_total) }}</dd>
           </div>
         </dl>
-
-        <div class="detail-actions">
-          <button
-            class="danger-button"
-            type="button"
-            @click="requestDelete(selectedFileDetails.path)"
-          >
-            Delete File
-          </button>
-        </div>
       </section>
     </div>
 
@@ -902,9 +982,6 @@ function getDeleteLabel(path: string) {
         <p v-if="deleteError" class="error-banner compact">{{ deleteError }}</p>
 
         <div class="dialog-actions">
-          <button class="ghost-button" type="button" :disabled="isDeleting" @click="cancelDelete">
-            Keep File
-          </button>
           <button class="danger-button" type="button" :disabled="isDeleting" @click="confirmDelete">
             {{ isDeleting ? 'Deleting…' : 'Delete' }}
           </button>
@@ -1032,7 +1109,8 @@ h2,
 .ghost-button,
 .directory-card,
 .file-card,
-.danger-button {
+.danger-button,
+.detail-preview-button {
   border: 0;
   border-radius: 1rem;
   font: inherit;
@@ -1284,6 +1362,49 @@ h2,
   place-items: center;
 }
 
+.detail-preview-shell {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.2rem;
+}
+
+.detail-preview-button {
+  width: 100%;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: box-shadow 160ms ease;
+}
+
+.detail-preview-button:hover,
+.detail-preview-button:focus-visible,
+.detail-preview-button.open {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 0 0 1px rgba(112, 130, 168, 0.18);
+}
+
+.detail-preview-button:focus-visible {
+  outline: 2px solid rgba(123, 215, 255, 0.8);
+  outline-offset: 3px;
+}
+
+.detail-preview-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  border-radius: inherit;
+  background: rgba(3, 6, 14, 0.68);
+  backdrop-filter: blur(6px);
+}
+
+.detail-preview-overlay .danger-button {
+  min-width: min(100%, 12rem);
+}
+
 .detail-metrics {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1306,11 +1427,6 @@ h2,
   margin: 0.2rem 0 0;
   color: #f3f6ff;
   word-break: break-word;
-}
-
-.detail-actions {
-  display: flex;
-  justify-content: flex-end;
 }
 
 .detail-empty-state {
@@ -1349,9 +1465,16 @@ h2,
   inset: 0;
   z-index: 40;
   display: grid;
-  place-items: end center;
   padding: 1rem;
   background: rgba(2, 4, 10, 0.72);
+}
+
+.mobile-detail-backdrop {
+  place-items: end center;
+}
+
+.dialog-backdrop {
+  place-items: center;
 }
 
 .mobile-detail {
@@ -1381,11 +1504,21 @@ h2,
 
 .dialog {
   width: min(100%, 28rem);
+  max-height: min(100%, 40rem);
+  overflow-y: auto;
 }
 
 .dialog-header {
+  align-items: flex-start;
   justify-content: space-between;
   gap: 0.85rem;
+}
+
+.dialog-header h2 {
+  margin: 0;
+  line-height: 1.1;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .dialog-copy {
