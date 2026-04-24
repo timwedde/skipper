@@ -26,6 +26,7 @@ const isLoading = ref(false)
 const loadError = ref('')
 const selectedFilePath = ref('')
 const selectedFileMetadata = ref<PrintMetadata | null>(null)
+const selectedFileMetadataPath = ref('')
 const isMetadataLoading = ref(false)
 const metadataError = ref('')
 const pendingDeletePath = ref('')
@@ -65,7 +66,7 @@ const selectedFileDetails = computed(() => {
 
   return {
     ...selected,
-    ...selectedFileMetadata.value,
+    ...(selectedFileMetadataPath.value === selected.path ? selectedFileMetadata.value : null),
   }
 })
 const hasFiles = computed(() => directories.value.length > 0 || files.value.length > 0)
@@ -122,9 +123,10 @@ watch(currentRelativePath, () => {
 
 watch(selectedFilePath, (path) => {
   metadataError.value = ''
-  selectedFileMetadata.value = null
 
   if (!path || !store.isConnected) {
+    selectedFileMetadata.value = null
+    selectedFileMetadataPath.value = ''
     isMetadataLoading.value = false
     return
   }
@@ -262,6 +264,7 @@ async function loadSelectedFileMetadata(path: string) {
     }
 
     selectedFileMetadata.value = metadata
+    selectedFileMetadataPath.value = path
 
     const selected = selectedFile.value
     if (selected) {
@@ -282,10 +285,10 @@ async function loadSelectedFileMetadata(path: string) {
 
 async function prefetchVisibleThumbnails(nextFiles: PrintableFileEntry[]) {
   const visibleFiles = nextFiles.slice(0, 18)
-  await Promise.allSettled(visibleFiles.map((file) => ensureThumbnailUrlForFile(file, 'small')))
+  await Promise.allSettled(visibleFiles.map((file) => ensureThumbnailUrlForFile(file, 'large')))
 }
 
-async function ensureThumbnailUrlForFile(file: PrintableFileEntry, variant: 'small' | 'large') {
+async function ensureThumbnailUrlForFile(file: PrintableFileEntry, variant: 'large') {
   const thumbnailPath = getThumbnailPath(file, variant)
   if (!thumbnailPath) {
     return null
@@ -361,6 +364,7 @@ async function getFileClient() {
 function clearSelection() {
   selectedFilePath.value = ''
   selectedFileMetadata.value = null
+  selectedFileMetadataPath.value = ''
   isMetadataLoading.value = false
   metadataError.value = ''
   pendingDeletePath.value = ''
@@ -395,16 +399,16 @@ function isPrintableFile(filename: string) {
   return PRINTABLE_EXTENSIONS.some((extension) => normalized.endsWith(extension))
 }
 
-function getThumbnailPath(file: PrintableFileEntry, variant: 'small' | 'large') {
+function getThumbnailPath(file: PrintableFileEntry, variant: 'large') {
   const thumbnails = file.thumbnails
   if (!thumbnails?.length) {
     return ''
   }
 
-  const selectedThumbnail = [...thumbnails].sort((left, right) => {
-    const areaDelta = left.width * left.height - right.width * right.height
-    return variant === 'small' ? areaDelta : -areaDelta
-  })[0]
+  const sortedThumbnails = [...thumbnails].sort(
+    (left, right) => left.width * left.height - right.width * right.height,
+  )
+  const selectedThumbnail = variant === 'large' ? sortedThumbnails.at(-1) : null
   if (!selectedThumbnail) {
     return ''
   }
@@ -450,6 +454,42 @@ function formatDate(timestamp?: number) {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(timestamp * 1000)
+}
+
+function formatRelativeDate(timestamp?: number) {
+  if (!timestamp) {
+    return 'Unavailable'
+  }
+
+  const elapsedSeconds = Math.round(timestamp - Date.now() / 1000)
+  const absoluteSeconds = Math.abs(elapsedSeconds)
+  const formatter = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
+
+  if (absoluteSeconds < 60) {
+    return formatter.format(elapsedSeconds, 'second')
+  }
+
+  if (absoluteSeconds < 3600) {
+    return formatter.format(Math.round(elapsedSeconds / 60), 'minute')
+  }
+
+  if (absoluteSeconds < 86400) {
+    return formatter.format(Math.round(elapsedSeconds / 3600), 'hour')
+  }
+
+  if (absoluteSeconds < 604800) {
+    return formatter.format(Math.round(elapsedSeconds / 86400), 'day')
+  }
+
+  if (absoluteSeconds < 2629800) {
+    return formatter.format(Math.round(elapsedSeconds / 604800), 'week')
+  }
+
+  if (absoluteSeconds < 31557600) {
+    return formatter.format(Math.round(elapsedSeconds / 2629800), 'month')
+  }
+
+  return formatter.format(Math.round(elapsedSeconds / 31557600), 'year')
 }
 
 function formatBytes(bytes?: number) {
@@ -529,16 +569,20 @@ function getPrimaryMetadataHint(file: PrintableFileEntry) {
 }
 
 function hasThumbnail(file: PrintableFileEntry) {
-  return Boolean(getThumbnailPath(file, 'small'))
+  return Boolean(getThumbnailPath(file, 'large'))
 }
 
-function getThumbnailUrl(file: PrintableFileEntry, variant: 'small' | 'large') {
+function getThumbnailUrl(file: PrintableFileEntry, variant: 'large') {
   const thumbnailPath = getThumbnailPath(file, variant)
   if (!thumbnailPath) {
     return ''
   }
 
   return thumbnailUrls.value[thumbnailPath] ?? ''
+}
+
+function getFilamentWeightHint(file: PrintableFileEntry) {
+  return formatFilamentWeight(file.filament_weight_total)
 }
 
 function getDeleteLabel(path: string) {
@@ -549,88 +593,66 @@ function getDeleteLabel(path: string) {
 <template>
   <div class="files-view">
     <template v-if="store.isConnected || store.isConnecting">
-      <header class="page-header">
-        <div>
-          <p class="eyebrow">Files</p>
-          <h1>Printable files</h1>
-        </div>
-        <div class="printer-chip">
-          <strong>{{ store.printerName }}</strong>
-          <span :class="['status-pill', store.connectionBadge.tone]">
-            {{ store.connectionBadge.label }}
-          </span>
-        </div>
+      <header class="topbar">
+        <p class="eyebrow">Files</p>
+        <span :class="['status-pill', store.connectionBadge.tone]">
+          {{ store.connectionBadge.label }}
+        </span>
       </header>
 
-      <section class="browser-shell">
-        <div class="browser-panel">
-          <div class="toolbar">
-            <div class="breadcrumbs" aria-label="Current folder">
-              <button
-                class="crumb root-crumb"
-                type="button"
-                :disabled="!currentRelativePath"
-                @click="navigateToDirectory('')"
-              >
-                gcodes
-              </button>
-              <template v-for="segment in pathSegments" :key="segment.path">
-                <span class="crumb-separator">/</span>
-                <button
-                  class="crumb"
-                  type="button"
-                  :disabled="segment.path === currentRelativePath"
-                  @click="navigateToDirectory(segment.path)"
-                >
-                  {{ segment.label }}
-                </button>
-              </template>
-            </div>
-
+      <div class="toolbar">
+        <div v-if="pathSegments.length" class="breadcrumbs" aria-label="Current folder">
+          <template v-for="segment in pathSegments" :key="segment.path">
+            <span v-if="segment.path !== pathSegments[0]?.path" class="crumb-separator">/</span>
             <button
-              class="ghost-button"
+              class="crumb"
               type="button"
-              :disabled="!currentRelativePath"
-              @click="navigateUp"
+              :disabled="segment.path === currentRelativePath"
+              @click="navigateToDirectory(segment.path)"
             >
-              Up
+              {{ segment.label }}
             </button>
-          </div>
+          </template>
+        </div>
 
-          <p class="printer-caption">
-            Connected to {{ store.profile.host || 'no configured printer host' }}
-          </p>
+        <div v-else class="toolbar-spacer"></div>
 
-          <p v-if="loadError" class="error-banner">{{ loadError }}</p>
+        <button v-if="currentRelativePath" class="ghost-button" type="button" @click="navigateUp">
+          Up
+        </button>
+      </div>
 
-          <section v-if="directories.length" class="directory-section">
-            <div class="section-heading">
-              <p class="section-label">Folders</p>
+      <p v-if="loadError" class="error-banner">{{ loadError }}</p>
+
+      <section v-if="directories.length" class="directory-section">
+        <div class="section-heading">
+          <p class="section-label">Folders</p>
+        </div>
+
+        <div class="directory-grid">
+          <button
+            v-for="directory in directories"
+            :key="directory.path"
+            class="directory-card"
+            type="button"
+            @click="navigateToDirectory(directory.path)"
+          >
+            <div class="directory-icon">DIR</div>
+            <div>
+              <strong>{{ directory.dirname }}</strong>
+              <p>{{ formatDate(directory.modified) }}</p>
             </div>
+          </button>
+        </div>
+      </section>
 
-            <div class="directory-grid">
-              <button
-                v-for="directory in directories"
-                :key="directory.path"
-                class="directory-card"
-                type="button"
-                @click="navigateToDirectory(directory.path)"
-              >
-                <div class="directory-icon">DIR</div>
-                <div>
-                  <strong>{{ directory.dirname }}</strong>
-                  <p>{{ formatDate(directory.modified) }}</p>
-                </div>
-              </button>
-            </div>
-          </section>
+      <div class="section-heading file-count-row">
+        <span>{{ files.length }} file{{ files.length === 1 ? '' : 's' }}</span>
+      </div>
 
+      <section class="browser-shell">
+        <div class="browser-main">
           <section class="file-section">
-            <div class="section-heading">
-              <p class="section-label">GCode</p>
-              <span>{{ files.length }} file{{ files.length === 1 ? '' : 's' }}</span>
-            </div>
-
             <div v-if="isLoading" class="empty-state loading-state">
               <strong>Loading files</strong>
               <p>Fetching the current `gcodes` directory from Moonraker.</p>
@@ -650,10 +672,10 @@ function getDeleteLabel(path: string) {
                 type="button"
                 @click="selectFile(file.path)"
               >
-                <div class="file-preview" :class="{ placeholder: !getThumbnailUrl(file, 'small') }">
+                <div class="file-preview" :class="{ placeholder: !getThumbnailUrl(file, 'large') }">
                   <img
-                    v-if="getThumbnailUrl(file, 'small')"
-                    :src="getThumbnailUrl(file, 'small')"
+                    v-if="getThumbnailUrl(file, 'large')"
+                    :src="getThumbnailUrl(file, 'large')"
                     :alt="`${file.filename} thumbnail`"
                   />
                   <div v-else class="file-preview-fallback">
@@ -663,96 +685,111 @@ function getDeleteLabel(path: string) {
 
                 <div class="file-copy">
                   <strong>{{ file.filename }}</strong>
-                  <p>{{ formatBytes(file.size) }} · {{ formatDate(file.modified) }}</p>
-                  <span class="meta-pill">{{ getPrimaryMetadataHint(file) }}</span>
+                  <p>{{ formatBytes(file.size) }} · {{ formatRelativeDate(file.modified) }}</p>
+                  <div class="meta-pills">
+                    <span class="meta-pill">{{ getPrimaryMetadataHint(file) }}</span>
+                    <span class="meta-pill meta-pill-secondary">
+                      {{ getFilamentWeightHint(file) }}
+                    </span>
+                  </div>
                 </div>
               </button>
             </div>
           </section>
         </div>
 
-        <aside v-if="selectedFileDetails" class="detail-card desktop-detail">
-          <div class="detail-header">
-            <div>
-              <p class="eyebrow">File</p>
-              <h2>{{ selectedFileDetails.filename || selectedFileDetails.path }}</h2>
-            </div>
-            <button class="ghost-button" type="button" @click="closeSelection">Close</button>
-          </div>
+        <div class="desktop-rail">
+          <aside class="detail-card desktop-detail" :class="{ empty: !selectedFileDetails }">
+            <template v-if="selectedFileDetails">
+              <div class="detail-header">
+                <div class="detail-header-copy">
+                  <p class="eyebrow">File</p>
+                  <h2>{{ selectedFileDetails.filename || selectedFileDetails.path }}</h2>
+                </div>
+              </div>
 
-          <div class="detail-preview" :class="{ placeholder: !selectedPreviewUrl }">
-            <img
-              v-if="selectedPreviewUrl"
-              :src="selectedPreviewUrl"
-              :alt="`${selectedFileDetails.filename} preview`"
-            />
-            <div v-else class="detail-preview-fallback">No preview thumbnail</div>
-          </div>
+              <div class="detail-preview" :class="{ placeholder: !selectedPreviewUrl }">
+                <img
+                  v-if="selectedPreviewUrl"
+                  :src="selectedPreviewUrl"
+                  :alt="`${selectedFileDetails.filename} preview`"
+                />
+                <div v-else class="detail-preview-fallback">No preview thumbnail</div>
+              </div>
 
-          <p v-if="metadataError" class="error-banner compact">{{ metadataError }}</p>
-          <p v-else-if="isMetadataLoading" class="helper-copy">
-            Refreshing metadata from Moonraker.
-          </p>
+              <p v-if="metadataError" class="error-banner compact">{{ metadataError }}</p>
+              <p v-else-if="isMetadataLoading" class="helper-copy">
+                Refreshing metadata from Moonraker.
+              </p>
 
-          <dl class="detail-metrics">
-            <div>
-              <dt>Path</dt>
-              <dd>{{ selectedFileDetails.path }}</dd>
-            </div>
-            <div>
-              <dt>Modified</dt>
-              <dd>{{ formatDate(selectedFileDetails.modified) }}</dd>
-            </div>
-            <div>
-              <dt>Size</dt>
-              <dd>{{ formatBytes(selectedFileDetails.size) }}</dd>
-            </div>
-            <div>
-              <dt>Estimated time</dt>
-              <dd>{{ formatDuration(selectedFileDetails.estimated_time) }}</dd>
-            </div>
-            <div>
-              <dt>Slicer</dt>
-              <dd>
-                {{
-                  selectedFileDetails.slicer
-                    ? `${selectedFileDetails.slicer}${selectedFileDetails.slicer_version ? ` ${selectedFileDetails.slicer_version}` : ''}`
-                    : 'Unavailable'
-                }}
-              </dd>
-            </div>
-            <div>
-              <dt>Object height</dt>
-              <dd>{{ formatMillimeters(selectedFileDetails.object_height) }}</dd>
-            </div>
-            <div>
-              <dt>Layer height</dt>
-              <dd>{{ formatMillimeters(selectedFileDetails.layer_height) }}</dd>
-            </div>
-            <div>
-              <dt>First layer</dt>
-              <dd>{{ formatMillimeters(selectedFileDetails.first_layer_height) }}</dd>
-            </div>
-            <div>
-              <dt>Filament</dt>
-              <dd>{{ formatFilamentLength(selectedFileDetails.filament_total) }}</dd>
-            </div>
-            <div>
-              <dt>Weight</dt>
-              <dd>{{ formatFilamentWeight(selectedFileDetails.filament_weight_total) }}</dd>
-            </div>
-          </dl>
+              <dl class="detail-metrics">
+                <div>
+                  <dt>Path</dt>
+                  <dd>{{ selectedFileDetails.path }}</dd>
+                </div>
+                <div>
+                  <dt>Modified</dt>
+                  <dd>{{ formatDate(selectedFileDetails.modified) }}</dd>
+                </div>
+                <div>
+                  <dt>Size</dt>
+                  <dd>{{ formatBytes(selectedFileDetails.size) }}</dd>
+                </div>
+                <div>
+                  <dt>Estimated time</dt>
+                  <dd>{{ formatDuration(selectedFileDetails.estimated_time) }}</dd>
+                </div>
+                <div>
+                  <dt>Slicer</dt>
+                  <dd>
+                    {{
+                      selectedFileDetails.slicer
+                        ? `${selectedFileDetails.slicer}${selectedFileDetails.slicer_version ? ` ${selectedFileDetails.slicer_version}` : ''}`
+                        : 'Unavailable'
+                    }}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Object height</dt>
+                  <dd>{{ formatMillimeters(selectedFileDetails.object_height) }}</dd>
+                </div>
+                <div>
+                  <dt>Layer height</dt>
+                  <dd>{{ formatMillimeters(selectedFileDetails.layer_height) }}</dd>
+                </div>
+                <div>
+                  <dt>First layer</dt>
+                  <dd>{{ formatMillimeters(selectedFileDetails.first_layer_height) }}</dd>
+                </div>
+                <div>
+                  <dt>Filament</dt>
+                  <dd>{{ formatFilamentLength(selectedFileDetails.filament_total) }}</dd>
+                </div>
+                <div>
+                  <dt>Weight</dt>
+                  <dd>{{ formatFilamentWeight(selectedFileDetails.filament_weight_total) }}</dd>
+                </div>
+              </dl>
 
-          <div class="detail-actions">
-            <button
-              class="danger-button"
-              type="button"
-              @click="requestDelete(selectedFileDetails.path)"
-            >
-              Delete File
-            </button>
-          </div>
-        </aside>
+              <div class="detail-actions">
+                <button
+                  class="danger-button"
+                  type="button"
+                  @click="requestDelete(selectedFileDetails.path)"
+                >
+                  Delete File
+                </button>
+              </div>
+            </template>
+            <template v-else>
+              <div class="detail-empty-state">
+                <p class="eyebrow">File</p>
+                <h2>No file selected</h2>
+                <p>Select a gcode file to view metadata and preview details.</p>
+              </div>
+            </template>
+          </aside>
+        </div>
       </section>
     </template>
 
@@ -764,11 +801,13 @@ function getDeleteLabel(path: string) {
     <div v-if="selectedFileDetails" class="mobile-detail-backdrop" @click.self="closeSelection">
       <section class="detail-card mobile-detail">
         <div class="detail-header">
-          <div>
+          <div class="detail-header-copy">
             <p class="eyebrow">File</p>
             <h2>{{ selectedFileDetails.filename || selectedFileDetails.path }}</h2>
           </div>
-          <button class="ghost-button" type="button" @click="closeSelection">Close</button>
+          <button class="ghost-button detail-close-button" type="button" @click="closeSelection">
+            Close
+          </button>
         </div>
 
         <div class="detail-preview" :class="{ placeholder: !selectedPreviewUrl }">
@@ -883,7 +922,7 @@ function getDeleteLabel(path: string) {
   min-height: calc(100vh - 8rem);
 }
 
-.page-header,
+.topbar,
 .toolbar,
 .detail-header,
 .dialog-header,
@@ -892,9 +931,10 @@ function getDeleteLabel(path: string) {
   align-items: center;
 }
 
-.page-header {
+.topbar {
   justify-content: space-between;
   gap: 1rem;
+  min-height: 2.8rem;
 }
 
 .eyebrow {
@@ -909,9 +949,7 @@ function getDeleteLabel(path: string) {
   color: #ff7282;
 }
 
-h1,
 h2,
-.printer-caption,
 .helper-copy,
 .dialog-copy,
 .offline-state p,
@@ -919,47 +957,25 @@ h2,
   margin: 0;
 }
 
-h1 {
-  font-size: clamp(1.45rem, 5vw, 2.3rem);
-  line-height: 1.05;
-}
-
-.printer-chip {
-  display: grid;
-  justify-items: end;
-  gap: 0.45rem;
-  min-width: 0;
-}
-
-.printer-chip strong {
-  max-width: 18rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .status-pill {
-  padding: 0.35rem 0.7rem;
+  padding: 0.7rem 1rem;
   border-radius: 999px;
-  font-size: 0.78rem;
   font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .status-pill.success {
-  background: rgba(60, 227, 104, 0.14);
-  color: #5ef082;
+  background: rgba(50, 222, 97, 0.14);
+  color: #5af182;
 }
 
 .status-pill.warning {
-  background: rgba(255, 185, 70, 0.14);
-  color: #ffca72;
+  background: rgba(255, 190, 73, 0.14);
+  color: #ffd068;
 }
 
 .status-pill.danger {
-  background: rgba(255, 93, 104, 0.14);
-  color: #ff8894;
+  background: rgba(255, 90, 109, 0.14);
+  color: #ff8495;
 }
 
 .browser-shell {
@@ -967,7 +983,18 @@ h1 {
   gap: 1rem;
 }
 
-.browser-panel,
+.browser-main {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.desktop-rail {
+  display: grid;
+  gap: 0.8rem;
+  align-content: start;
+}
+
 .detail-card,
 .dialog,
 .offline-state {
@@ -977,7 +1004,6 @@ h1 {
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.22);
 }
 
-.browser-panel,
 .detail-card,
 .dialog,
 .offline-state {
@@ -988,6 +1014,11 @@ h1 {
   justify-content: space-between;
   gap: 0.75rem;
   flex-wrap: wrap;
+}
+
+.toolbar-spacer {
+  min-height: 1px;
+  flex: 1;
 }
 
 .breadcrumbs {
@@ -1018,15 +1049,10 @@ h1 {
   opacity: 0.52;
 }
 
-.root-crumb {
-  font-weight: 700;
-}
-
 .crumb-separator {
   color: #6f7a96;
 }
 
-.printer-caption,
 .helper-copy {
   margin-top: 0.8rem;
   color: #a6b0cc;
@@ -1048,6 +1074,9 @@ h1 {
 .file-section {
   display: grid;
   gap: 0.8rem;
+}
+
+.directory-section {
   margin-top: 1rem;
 }
 
@@ -1058,6 +1087,10 @@ h1 {
   gap: 0.75rem;
   color: #8f99b6;
   font-size: 0.88rem;
+}
+
+.file-count-row {
+  justify-content: flex-end;
 }
 
 .section-label {
@@ -1073,6 +1106,15 @@ h1 {
   gap: 0.8rem;
 }
 
+.directory-grid {
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+}
+
+.file-list {
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  align-items: start;
+}
+
 .directory-card,
 .file-card {
   display: grid;
@@ -1083,6 +1125,24 @@ h1 {
   background: rgba(255, 255, 255, 0.04);
   color: inherit;
   text-align: left;
+  transition:
+    transform 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    background 160ms ease;
+}
+
+.directory-card,
+.file-card {
+  border: 1px solid rgba(112, 130, 168, 0.16);
+}
+
+.directory-card:hover,
+.directory-card:focus-visible,
+.file-card:hover,
+.file-card:focus-visible {
+  border-color: rgba(112, 130, 168, 0.28);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
 }
 
 .directory-card {
@@ -1122,7 +1182,8 @@ h1 {
 }
 
 .file-card {
-  grid-template-columns: minmax(5.4rem, 6rem) minmax(0, 1fr);
+  grid-template-columns: minmax(6.5rem, 7.75rem) minmax(0, 1fr);
+  align-items: stretch;
 }
 
 .file-card.selected {
@@ -1132,7 +1193,7 @@ h1 {
 }
 
 .file-preview {
-  min-height: 5.8rem;
+  min-height: 7.2rem;
   overflow: hidden;
 }
 
@@ -1142,9 +1203,18 @@ h1 {
 
 .file-preview img,
 .detail-preview img {
+  display: block;
   width: 100%;
   height: 100%;
+  max-width: 100%;
+}
+
+.file-preview img {
   object-fit: cover;
+}
+
+.detail-preview img {
+  object-fit: contain;
 }
 
 .file-preview-fallback,
@@ -1156,7 +1226,6 @@ h1 {
 
 .meta-pill {
   display: inline-flex;
-  margin-top: 0.65rem;
   padding: 0.35rem 0.65rem;
   border-radius: 999px;
   background: rgba(87, 242, 143, 0.12);
@@ -1165,22 +1234,43 @@ h1 {
   font-weight: 700;
 }
 
+.meta-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.65rem;
+}
+
+.meta-pill-secondary {
+  background: rgba(70, 167, 255, 0.14);
+  color: #82beff;
+}
+
 .detail-card {
   display: grid;
   gap: 1rem;
 }
 
+.detail-card.empty {
+  align-content: start;
+}
+
 .detail-header {
-  justify-content: space-between;
   gap: 1rem;
+}
+
+.detail-header-copy {
+  min-width: 0;
 }
 
 .detail-header h2 {
   font-size: 1.3rem;
   line-height: 1.1;
+  word-break: break-word;
 }
 
 .detail-preview {
+  width: 100%;
   min-height: 16rem;
   overflow: hidden;
   border-radius: 1.2rem;
@@ -1223,6 +1313,17 @@ h1 {
   justify-content: flex-end;
 }
 
+.detail-empty-state {
+  display: grid;
+  gap: 0.6rem;
+  align-content: start;
+  min-height: 16rem;
+}
+
+.detail-empty-state p:last-child {
+  color: #a6b0cc;
+}
+
 .danger-button {
   padding: 0.85rem 1.1rem;
   background: linear-gradient(135deg, #ff7f7f, #f45b5b);
@@ -1254,9 +1355,24 @@ h1 {
 }
 
 .mobile-detail {
+  position: relative;
   width: min(100%, 34rem);
   max-height: min(88vh, 50rem);
   overflow-y: auto;
+  animation: mobile-detail-enter 220ms ease-out;
+}
+
+.mobile-detail .detail-header {
+  align-items: flex-start;
+  justify-content: space-between;
+  padding-right: 4.9rem;
+}
+
+.detail-close-button {
+  position: absolute;
+  top: 1.1rem;
+  right: 1.1rem;
+  z-index: 1;
 }
 
 .desktop-detail {
@@ -1285,25 +1401,35 @@ h1 {
 }
 
 @media (min-width: 760px) {
-  .directory-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .file-list {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
   }
 }
 
 @media (min-width: 1080px) {
+  .file-count-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 24rem;
+    align-items: center;
+    padding-right: 0;
+  }
+
+  .file-count-row span {
+    grid-column: 2;
+    justify-self: end;
+    padding-right: 1.1rem;
+  }
+
   .browser-shell {
-    grid-template-columns: minmax(0, 1.35fr) minmax(20rem, 0.85fr);
+    grid-template-columns: minmax(0, 1fr) 24rem;
     align-items: start;
   }
 
   .desktop-detail {
     display: grid;
     position: sticky;
-    top: 1rem;
+    top: 0;
+    align-self: start;
   }
 
   .mobile-detail-backdrop {
@@ -1311,7 +1437,33 @@ h1 {
   }
 
   .file-list {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  }
+}
+
+@media (min-width: 1440px) {
+  .file-count-row {
+    grid-template-columns: minmax(0, 1fr) 26rem;
+  }
+
+  .browser-shell {
+    grid-template-columns: minmax(0, 1fr) 26rem;
+  }
+
+  .file-list {
+    grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
+  }
+}
+
+@keyframes mobile-detail-enter {
+  from {
+    transform: translateY(2rem);
+    opacity: 0;
+  }
+
+  to {
+    transform: translateY(0);
+    opacity: 1;
   }
 }
 </style>
