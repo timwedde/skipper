@@ -405,6 +405,7 @@ h3 {
   padding: 0.15rem 0;
   background: transparent;
   white-space: nowrap;
+  transition: color 140ms ease;
 }
 
 .mark.edge-start {
@@ -417,6 +418,18 @@ h3 {
 
 .mark:hover {
   color: #52f7d1;
+  box-shadow: none;
+}
+
+.mark:focus-visible {
+  outline: none;
+  color: #52f7d1;
+  box-shadow: none;
+}
+
+.mark:active {
+  transform: translateX(-50%);
+  box-shadow: none;
 }
 
 .tick {
@@ -452,5 +465,13 @@ h3 {
   .mark {
     font-size: 0.82rem;
   }
+}
+
+.mark.edge-start:active {
+  transform: translateX(0);
+}
+
+.mark.edge-end:active {
+  transform: translateX(-100%);
 }
 </style>

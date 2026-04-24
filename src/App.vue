@@ -23,6 +23,7 @@ import { RouterView } from 'vue-router'
 
 * {
   box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
 }
 
 html,
