@@ -695,6 +695,9 @@ type PrinterOverviewState = {
   --destructive-accent-hover: #ff737c;
   --destructive-shadow: rgba(255, 93, 104, 0.24);
   --destructive-focus-ring: rgba(255, 93, 104, 0.45);
+  --print-accent-start: #1fce72;
+  --print-accent-end: #10975f;
+  --print-accent-foreground: #04150d;
 }
 
 .printers-view {
@@ -992,8 +995,12 @@ h1 {
 }
 
 .tone-printing .card-rail {
-  color: #47d35e;
-  background: rgba(71, 211, 94, 0.18);
+  color: var(--print-accent-foreground);
+  background: linear-gradient(135deg, var(--print-accent-start), var(--print-accent-end));
+}
+
+.tone-printing .card-rail svg {
+  color: var(--print-accent-foreground);
 }
 
 .tone-paused .status-row,
