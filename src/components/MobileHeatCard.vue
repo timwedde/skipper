@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 import type { TemperatureSample } from '../types/moonraker'
+import { getTemperatureChartBounds } from '../utils/temperature-chart'
 
 const props = defineProps<{
   extruderCurrent: number | undefined
@@ -92,10 +93,8 @@ function buildHeaterCard(
   const visibleSeries = buildVisibleSeries(series ?? [], currentRenderTime)
   const smoothedSeries = smoothTemperatureSeries(visibleSeries)
   const values = smoothedSeries.map((sample) => sample.value)
-  const fallback = current ?? 0
-  const min = values.length > 0 ? Math.min(...values) : fallback
-  const max = values.length > 0 ? Math.max(...values) : fallback
-  const chartPoints = buildChartPoints(smoothedSeries, currentRenderTime)
+  const chartBounds = getTemperatureChartBounds(values, current ?? 0)
+  const chartPoints = buildChartPoints(smoothedSeries, currentRenderTime, chartBounds)
 
   return {
     key,
@@ -103,8 +102,8 @@ function buildHeaterCard(
     color,
     current,
     target,
-    max,
-    min,
+    max: chartBounds.max,
+    min: chartBounds.min,
     pathData: buildPathData(chartPoints),
     areaPathData: buildAreaPathData(chartPoints),
   }
@@ -134,15 +133,17 @@ function buildVisibleSeries(series: TemperatureSample[], currentRenderTime: numb
   return filtered
 }
 
-function buildChartPoints(samples: TemperatureSample[], currentRenderTime: number | null) {
+function buildChartPoints(
+  samples: TemperatureSample[],
+  currentRenderTime: number | null,
+  chartBounds: { min: number; max: number },
+) {
   if (samples.length < 2 || currentRenderTime === null) {
     return [] as Array<{ x: number; y: number }>
   }
 
-  const values = samples.map((sample) => sample.value)
-  const min = Math.min(...values)
-  const max = Math.max(...values)
-  const range = max - min || 1
+  const { min, max } = chartBounds
+  const range = max - min
   const windowStart = currentRenderTime - WINDOW_SECONDS
 
   return samples.map((sample) => ({

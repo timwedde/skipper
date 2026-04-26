@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 import type { TemperatureSample } from '../types/moonraker'
+import { getTemperatureChartBounds } from '../utils/temperature-chart'
 
 const props = defineProps<{
   title: string
@@ -79,6 +80,12 @@ const visibleSeries = computed(() => {
 
 const smoothedSeries = computed(() => smoothTemperatureSeries(visibleSeries.value))
 
+const chartBounds = computed(() => {
+  const values = smoothedSeries.value.map((sample) => sample.value)
+
+  return getTemperatureChartBounds(values, props.current ?? 0)
+})
+
 const chartPoints = computed(() => {
   const samples = smoothedSeries.value
   const currentRenderTime = renderTime.value
@@ -87,10 +94,8 @@ const chartPoints = computed(() => {
     return [] as Array<{ x: number; y: number }>
   }
 
-  const values = samples.map((sample) => sample.value)
-  const min = Math.min(...values)
-  const max = Math.max(...values)
-  const range = max - min || 1
+  const { min, max } = chartBounds.value
+  const range = max - min
   const windowStart = currentRenderTime - WINDOW_SECONDS
 
   return samples.map((sample) => ({
@@ -135,20 +140,7 @@ const areaPathData = computed(() => {
 })
 
 const minMax = computed(() => {
-  const values = smoothedSeries.value.map((sample) => sample.value)
-
-  if (values.length === 0) {
-    const fallback = props.current ?? 0
-    return {
-      min: fallback,
-      max: fallback,
-    }
-  }
-
-  return {
-    min: Math.min(...values),
-    max: Math.max(...values),
-  }
+  return chartBounds.value
 })
 
 function smoothTemperatureSeries(series: TemperatureSample[]) {
