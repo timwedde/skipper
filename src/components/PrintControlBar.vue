@@ -145,13 +145,32 @@ h2 {
 @media (max-width: 720px) {
   .print-controls-header,
   .action-row {
-    flex-direction: column;
     align-items: stretch;
+  }
+
+  .print-controls {
+    padding: 0.95rem;
+    border-radius: 1.25rem;
+  }
+
+  .print-controls-header {
+    flex-direction: column;
   }
 
   .status-copy {
     max-width: none;
     text-align: left;
+    font-size: 0.95rem;
+  }
+
+  .action-row {
+    gap: 0.75rem;
+  }
+
+  .primary-button,
+  .danger-button {
+    padding: 0.78rem 0.9rem;
+    font-size: 0.95rem;
   }
 }
 </style>
