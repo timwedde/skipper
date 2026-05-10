@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">Skipper app icon</title>
+  <desc id="desc">Dark rounded square with a glowing cyan S mark.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#172033" />
+      <stop offset="55%" stop-color="#090d18" />
+      <stop offset="100%" stop-color="#05070d" />
+    </linearGradient>
+    <linearGradient id="mark" x1="10%" y1="5%" x2="90%" y2="95%">
+      <stop offset="0%" stop-color="#9cecff" />
+      <stop offset="55%" stop-color="#6dd3ff" />
+      <stop offset="100%" stop-color="#2ca6ff" />
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="10" result="blur" />
+      <feColorMatrix
+        in="blur"
+        type="matrix"
+        values="1 0 0 0 0
+                0 1 0 0 0
+                0 0 1 0 0
+                0 0 0 0.9 0"
+      />
+    </filter>
+  </defs>
+
+  <rect width="512" height="512" rx="112" fill="url(#bg)" />
+  <circle cx="184" cy="136" r="108" fill="rgba(120, 195, 255, 0.12)" />
+  <circle cx="372" cy="376" r="94" fill="rgba(44, 166, 255, 0.08)" />
+
+  <path
+    d="M335.4 136.6c-22.8-24.4-55.2-36.6-97-36.6-77.6 0-127.4 39.8-127.4 96.2 0 56 38.8 80 104 96.4 59.4 15 83.2 25.8 83.2 56.2 0 26.4-24.4 43-62 43-38.2 0-72.2-14.8-98.6-42.6l-33 42.4c31.6 33.6 78.2 52.4 128.6 52.4 83.6 0 136.8-42 136.8-105.8 0-58.6-39.8-82.4-107.8-99-54.4-13.4-79-22.2-79-52 0-24.6 23-40 57-40 32.4 0 62 11.8 85.8 33.8z"
+    fill="url(#mark)"
+  />
+  <path
+    d="M335.4 136.6c-22.8-24.4-55.2-36.6-97-36.6-77.6 0-127.4 39.8-127.4 96.2 0 56 38.8 80 104 96.4 59.4 15 83.2 25.8 83.2 56.2 0 26.4-24.4 43-62 43-38.2 0-72.2-14.8-98.6-42.6l-33 42.4c31.6 33.6 78.2 52.4 128.6 52.4 83.6 0 136.8-42 136.8-105.8 0-58.6-39.8-82.4-107.8-99-54.4-13.4-79-22.2-79-52 0-24.6 23-40 57-40 32.4 0 62 11.8 85.8 33.8z"
+    fill="none"
+    stroke="rgba(255, 255, 255, 0.16)"
+    stroke-width="10"
+    filter="url(#glow)"
+  />
+</svg>

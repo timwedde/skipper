@@ -1,48 +1,39 @@
-# skipper
+# Skipper
 
-This template should help get you started developing with Vue 3 in Vite.
+Skipper is a touch-friendly UI for Klipper-based printers using the Moonraker API.
 
-## Recommended IDE Setup
+## PWA Support
 
-[VS Code](https://code.visualstudio.com/) + [Vue (Official)](https://marketplace.visualstudio.com/items?itemName=Vue.volar) (and disable Vetur).
+Skipper can be installed as a Progressive Web App. After the first successful load, the app shell is cached locally so the installed app can reopen without the Skipper web server being available.
 
-## Recommended Browser Setup
+Offline support has an important limit: printer control is still network-dependent. Moonraker HTTP and WebSocket requests are never served from cache, so each configured printer must still be reachable over the network for status, control, file access, and commands.
 
-- Chromium-based browsers (Chrome, Edge, Brave, etc.):
-  - [Vue.js devtools](https://chromewebstore.google.com/detail/vuejs-devtools/nhdogjmejiglipccpnnnanhbledajbpd)
-  - [Turn on Custom Object Formatter in Chrome DevTools](http://bit.ly/object-formatters)
-- Firefox:
-  - [Vue.js devtools](https://addons.mozilla.org/en-US/firefox/addon/vue-js-devtools/)
-  - [Turn on Custom Object Formatter in Firefox DevTools](https://fxdx.dev/firefox-devtools-custom-object-formatters/)
+Use HTTPS in production, or `localhost` during development. Service workers and installability require a secure context.
 
-## Type Support for `.vue` Imports in TS
-
-TypeScript cannot handle type information for `.vue` imports by default, so we replace the `tsc` CLI with `vue-tsc` for type checking. In editors, we need [Volar](https://marketplace.visualstudio.com/items?itemName=Vue.volar) to make the TypeScript language service aware of `.vue` types.
-
-## Customize configuration
-
-See [Vite Configuration Reference](https://vite.dev/config/).
-
-## Project Setup
+## Setup
 
 ```sh
 bun install
 ```
 
-### Compile and Hot-Reload for Development
+## Development
 
 ```sh
 bun dev
 ```
 
-### Type-Check, Compile and Minify for Production
+## Production Build
 
 ```sh
 bun run build
 ```
 
-### Lint with [ESLint](https://eslint.org/)
+## Linting and Formatting
 
 ```sh
 bun lint
+```
+
+```sh
+bun format
 ```

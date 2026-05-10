@@ -16,6 +16,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import ConnectionPanel from '../components/ConnectionPanel.vue'
+import InstallPromptCard from '../components/InstallPromptCard.vue'
 import { useFullscreen } from '../composables/useFullscreen'
 import { MoonrakerClient } from '../services/moonraker'
 import { usePrinterStore } from '../stores/printer'
@@ -717,6 +718,8 @@ type PrinterOverviewState = {
     </header>
 
     <section v-if="printerCards.length > 0" class="printer-list">
+      <InstallPromptCard />
+
       <article
         v-for="printer in printerCards"
         :key="printer.id"
@@ -846,10 +849,14 @@ type PrinterOverviewState = {
       </article>
     </section>
 
-    <section v-else class="empty-state">
-      <strong>No printers registered yet</strong>
-      <p>Add your first Moonraker printer to start using the control pages on this device.</p>
-    </section>
+    <template v-else>
+      <InstallPromptCard />
+
+      <section class="empty-state">
+        <strong>No printers registered yet</strong>
+        <p>Add your first Moonraker printer to start using the control pages on this device.</p>
+      </section>
+    </template>
 
     <ConnectionPanel
       :open="isConnectionPanelOpen"

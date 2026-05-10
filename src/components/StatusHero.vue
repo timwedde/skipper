@@ -43,7 +43,7 @@ function toggleCollapsed() {
     }"
     role="button"
     tabindex="0"
-    :aria-expanded="(!isCollapsed).toString()"
+    :aria-expanded="!isCollapsed"
     :aria-label="
       isCollapsed ? 'Expand current print job details' : 'Collapse current print job details'
     "
