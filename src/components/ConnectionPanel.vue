@@ -27,6 +27,7 @@ const emit = defineEmits<{
 }>()
 
 const store = usePrinterStore()
+const corsOrigin = window.location.origin
 
 const draft = reactive<ConnectionProfile>({ ...defaultProfile })
 const isSaving = ref(false)
@@ -47,6 +48,7 @@ const duplicateMessage = computed(() =>
   duplicatePrinter.value ? `This printer is already saved as ${duplicatePrinterLabel.value}.` : '',
 )
 const formError = computed(() => saveError.value || (isSaving.value ? '' : duplicateMessage.value))
+const showCorsHelp = computed(() => store.connectionIssue?.kind === 'cors-or-network')
 
 watch(
   () => [props.open, props.printerId],
@@ -98,7 +100,10 @@ async function save() {
     try {
       await store.activatePrinter(printerId)
     } catch {
+      isSaving.value = false
+      saveError.value = store.connectionError || 'Unable to connect to printer.'
       // Keep the updated printer saved even if reconnect fails.
+      return
     }
   }
 
@@ -159,6 +164,17 @@ function closePanel() {
         <p v-if="formError" class="form-error" role="alert">
           {{ formError }}
         </p>
+
+        <div v-if="showCorsHelp" class="cors-help" role="status">
+          <p>Skipper could not reach Moonraker from this domain.</p>
+          <p>If the printer address is correct, add this site to Moonraker’s CORS allowlist:</p>
+          <pre>
+[authorization]
+cors_domains:
+  {{ corsOrigin }}</pre
+          >
+          <p>Restart Moonraker after saving the config, then try again.</p>
+        </div>
 
         <label>
           <span>Authentication</span>
@@ -255,6 +271,39 @@ function closePanel() {
   margin: 0;
   color: #ff8a8a;
   font-size: 0.95rem;
+}
+
+.cors-help {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid rgba(255, 138, 138, 0.22);
+  border-radius: 1rem;
+  background: rgba(255, 138, 138, 0.08);
+}
+
+.cors-help p,
+.cors-help pre {
+  margin: 0;
+}
+
+.cors-help p {
+  color: #f4f7ff;
+  line-height: 1.45;
+}
+
+.cors-help pre {
+  overflow-x: auto;
+  padding: 0.85rem 0.95rem;
+  border-radius: 0.85rem;
+  background: rgba(10, 13, 22, 0.72);
+  color: #dce4fb;
+  font:
+    0.9rem/1.45 'SFMono-Regular',
+    Consolas,
+    'Liberation Mono',
+    Menlo,
+    monospace;
 }
 
 .eyebrow {

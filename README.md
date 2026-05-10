@@ -28,6 +28,20 @@ bun dev
 bun run build
 ```
 
+## Moonraker CORS
+
+When Skipper is hosted on a public domain, each Moonraker instance must allow that origin:
+
+```ini
+[authorization]
+cors_domains:
+  https://skipper.com
+```
+
+If you already have other `cors_domains` entries, add Skipper's origin as another entry instead of replacing the section.
+
+Authentication does not bypass CORS; the browser must be allowed before login or API-key requests can complete.
+
 ## Linting and Formatting
 
 ```sh

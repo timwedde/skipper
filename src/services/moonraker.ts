@@ -41,6 +41,20 @@ type PendingRequest = {
   reject: (reason?: unknown) => void
 }
 
+export type MoonrakerErrorKind = 'cors-or-network' | 'http' | 'websocket' | 'invalid-response'
+
+export class MoonrakerError extends Error {
+  kind: MoonrakerErrorKind
+  status?: number
+
+  constructor(kind: MoonrakerErrorKind, message: string, status?: number) {
+    super(message)
+    this.name = 'MoonrakerError'
+    this.kind = kind
+    this.status = status
+  }
+}
+
 export class MoonrakerClient {
   private profile: ConnectionProfile
   private accessToken: string | null = null
@@ -92,13 +106,13 @@ export class MoonrakerClient {
       socket.addEventListener('error', () => {
         if (!settled) {
           settled = true
-          reject(new Error('Unable to connect to Moonraker websocket'))
+          reject(new MoonrakerError('websocket', 'Unable to connect to Moonraker websocket'))
         }
       })
 
       socket.addEventListener('close', () => {
         this.socket = null
-        this.rejectPending(new Error('Moonraker websocket closed'))
+        this.rejectPending(new MoonrakerError('websocket', 'Moonraker websocket closed'))
         this.onClose?.()
       })
 
@@ -264,43 +278,79 @@ export class MoonrakerClient {
   }
 
   private async httpGet<T>(path: string) {
-    const response = await fetch(this.buildHttpUrl(path), {
-      headers: this.buildHeaders(),
-    })
+    let response: Response
+    try {
+      response = await fetch(this.buildHttpUrl(path), {
+        headers: this.buildHeaders(),
+      })
+    } catch {
+      throw new MoonrakerError(
+        'cors-or-network',
+        'Skipper could not reach Moonraker from this browser origin.',
+      )
+    }
 
     return this.unwrapHttpResult<T>(response)
   }
 
   private async httpPost<T>(path: string, body: Record<string, unknown>) {
-    const response = await fetch(this.buildHttpUrl(path), {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...this.buildHeaders(),
-      },
-      body: JSON.stringify(body),
-    })
+    let response: Response
+    try {
+      response = await fetch(this.buildHttpUrl(path), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...this.buildHeaders(),
+        },
+        body: JSON.stringify(body),
+      })
+    } catch {
+      throw new MoonrakerError(
+        'cors-or-network',
+        'Skipper could not reach Moonraker from this browser origin.',
+      )
+    }
 
     return this.unwrapHttpResult<T>(response)
   }
 
   private async httpDelete<T>(path: string) {
-    const response = await fetch(this.buildHttpUrl(path), {
-      method: 'DELETE',
-      headers: this.buildHeaders(),
-    })
+    let response: Response
+    try {
+      response = await fetch(this.buildHttpUrl(path), {
+        method: 'DELETE',
+        headers: this.buildHeaders(),
+      })
+    } catch {
+      throw new MoonrakerError(
+        'cors-or-network',
+        'Skipper could not reach Moonraker from this browser origin.',
+      )
+    }
 
     return this.unwrapHttpResult<T>(response)
   }
 
   private async httpGetBlob(path: string) {
-    const response = await fetch(this.buildHttpUrl(path), {
-      headers: this.buildHeaders(),
-    })
+    let response: Response
+    try {
+      response = await fetch(this.buildHttpUrl(path), {
+        headers: this.buildHeaders(),
+      })
+    } catch {
+      throw new MoonrakerError(
+        'cors-or-network',
+        'Skipper could not reach Moonraker from this browser origin.',
+      )
+    }
 
     if (!response.ok) {
       const payload = (await safeParseJson(response)) as { error?: { message?: string } } | null
-      throw new Error(payload?.error?.message ?? `Moonraker request failed with ${response.status}`)
+      throw new MoonrakerError(
+        'http',
+        payload?.error?.message ?? `Moonraker request failed with ${response.status}`,
+        response.status,
+      )
     }
 
     return response.blob()
@@ -321,14 +371,31 @@ export class MoonrakerClient {
   }
 
   private async unwrapHttpResult<T>(response: Response) {
-    const payload = (await response.json()) as { result?: T; error?: { message?: string } }
+    let payload: { result?: T; error?: { message?: string } }
+    try {
+      payload = (await response.json()) as { result?: T; error?: { message?: string } }
+    } catch {
+      throw new MoonrakerError(
+        'invalid-response',
+        'Moonraker returned an invalid JSON response',
+        response.status,
+      )
+    }
 
     if (!response.ok) {
-      throw new Error(payload.error?.message ?? `Moonraker request failed with ${response.status}`)
+      throw new MoonrakerError(
+        'http',
+        payload.error?.message ?? `Moonraker request failed with ${response.status}`,
+        response.status,
+      )
     }
 
     if (!('result' in payload)) {
-      throw new Error('Moonraker response did not include a result payload')
+      throw new MoonrakerError(
+        'invalid-response',
+        'Moonraker response did not include a result payload',
+        response.status,
+      )
     }
 
     return payload.result as T

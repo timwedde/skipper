@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 
-import { MoonrakerClient } from '../services/moonraker'
+import { MoonrakerClient, MoonrakerError } from '../services/moonraker'
 import { resolveCurrentLayer, resolveTotalLayer } from '../utils/print-layers'
 import type {
   AccessInfo,
@@ -31,6 +31,13 @@ interface PendingFanCommand {
   expiresAt: number
 }
 
+type ConnectionIssueKind = 'cors-or-network' | 'other'
+
+interface ConnectionIssue {
+  kind: ConnectionIssueKind
+  message: string
+}
+
 const defaultProfile: ConnectionProfile = {
   name: '',
   host: '',
@@ -56,6 +63,7 @@ export const usePrinterStore = defineStore('printer', () => {
   const isConnected = ref(false)
   const reconnectAttempt = ref(0)
   const connectionError = ref('')
+  const connectionIssue = ref<ConnectionIssue | null>(null)
   const accessInfo = ref<AccessInfo | null>(null)
   const serverInfo = ref<ServerInfo | null>(null)
   const printerInfo = ref<PrinterInfo | null>(null)
@@ -219,6 +227,7 @@ export const usePrinterStore = defineStore('printer', () => {
     }
     isConnecting.value = true
     connectionError.value = ''
+    connectionIssue.value = null
     reconnectAttempt.value = 0
 
     const nextClient = new MoonrakerClient(nextProfile)
@@ -265,8 +274,12 @@ export const usePrinterStore = defineStore('printer', () => {
 
       isConnecting.value = false
       isConnected.value = false
-      connectionError.value =
-        error instanceof Error ? error.message : 'Unable to connect to printer'
+      const message = error instanceof Error ? error.message : 'Unable to connect to printer'
+      connectionError.value = message
+      connectionIssue.value =
+        error instanceof MoonrakerError && error.kind === 'cors-or-network'
+          ? { kind: 'cors-or-network', message }
+          : { kind: 'other', message }
       scheduleReconnect()
       throw error
     }
@@ -296,6 +309,7 @@ export const usePrinterStore = defineStore('printer', () => {
     commandError.value = ''
     if (clearError) {
       connectionError.value = ''
+      connectionIssue.value = null
     }
   }
 
@@ -1283,6 +1297,7 @@ export const usePrinterStore = defineStore('printer', () => {
     isConnecting,
     isConnected,
     connectionError,
+    connectionIssue,
     accessInfo,
     serverInfo,
     printerInfo,

@@ -51,6 +51,11 @@ const showHeroProgress = computed(() => store.isPrintControllable)
 const showPrintHelper = computed(
   () => store.serverInfo?.klippy_state === 'shutdown' || canClearPrintStats.value,
 )
+const offlineMessage = computed(() =>
+  store.connectionIssue?.kind === 'cors-or-network'
+    ? 'Moonraker is not allowing requests from this Skipper domain. Open the printer settings to see the required CORS entry.'
+    : 'The printer is offline or shutting down.',
+)
 const printHelperTitle = computed(() => {
   if (store.serverInfo?.klippy_state === 'shutdown') {
     return 'Recovery required'
@@ -519,7 +524,7 @@ function resolveRelativePath(basePath: string, relativePath: string) {
 
     <section v-else class="offline-state">
       <strong>Printer unavailable</strong>
-      <p>The printer is offline or shutting down.</p>
+      <p>{{ offlineMessage }}</p>
       <button class="topbar-button offline-action" type="button" @click="openPrinterList">
         Back
       </button>
