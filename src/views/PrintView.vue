@@ -465,6 +465,7 @@ function resolveRelativePath(basePath: string, relativePath: string) {
         :is-z-tilt-complete="store.isZTiltComplete"
         :motion-command-active="store.motionCommandActive"
         :disabled="store.isPrintControllable"
+        :is-printing="store.isPrinting"
         @action="handleAction"
       />
 

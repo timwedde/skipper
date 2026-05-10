@@ -1,14 +1,5 @@
 <script setup lang="ts">
-defineProps<{
-  hasFan: boolean
-  commandBusy: boolean
-  activeCommands: string[]
-  recentCommand: string
-  isFullyHomed: boolean
-  isZTiltComplete: boolean
-  motionCommandActive: boolean
-  disabled: boolean
-}>()
+import { computed } from 'vue'
 
 const emit = defineEmits<{
   action: [action: string]
@@ -38,6 +29,24 @@ const machineActions = [
   { title: 'Motors Off', action: 'motors-off', requiresHomed: false },
   { title: 'Shutdown', action: 'shutdown', requiresHomed: false, danger: true },
 ]
+
+const props = defineProps<{
+  hasFan: boolean
+  commandBusy: boolean
+  activeCommands: string[]
+  recentCommand: string
+  isFullyHomed: boolean
+  isZTiltComplete: boolean
+  motionCommandActive: boolean
+  disabled: boolean
+  isPrinting: boolean
+}>()
+
+const visibleBaseActions = computed(() =>
+  props.isPrinting
+    ? baseActions.filter((action) => !['move', 'extrude'].includes(action.action))
+    : baseActions,
+)
 </script>
 
 <template>
@@ -72,7 +81,7 @@ const machineActions = [
 
     <component
       :is="action.available ? 'button' : 'article'"
-      v-for="action in baseActions"
+      v-for="action in visibleBaseActions"
       :key="action.title"
       class="action-card"
       :class="{
