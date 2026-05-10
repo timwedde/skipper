@@ -74,7 +74,6 @@ function handleClick() {
         <span>{{ Math.round(minMax.max) }}°</span>
         <span>{{ Math.round(minMax.min) }}°</span>
       </div>
-
       <svg class="sparkline" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         <path v-if="graph.areaPathData" :d="graph.areaPathData" class="sparkline-glow" />
         <path v-if="graph.areaPathData" :d="graph.areaPathData" class="sparkline-area" />

@@ -114,6 +114,10 @@ function buildHeaterCard(
       </div>
 
       <div class="heater-graph-row">
+        <div class="graph-scale" aria-hidden="true">
+          <span>{{ Math.round(heater.max) }}°</span>
+          <span>{{ Math.round(heater.min) }}°</span>
+        </div>
         <svg class="sparkline" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           <path v-if="heater.areaPathData" :d="heater.areaPathData" class="sparkline-glow" />
           <path v-if="heater.areaPathData" :d="heater.areaPathData" class="sparkline-area" />
@@ -174,6 +178,10 @@ function buildHeaterCard(
 }
 
 .heater-graph-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.55rem;
+  align-items: stretch;
   margin-top: 0.2rem;
 }
 
@@ -203,5 +211,14 @@ function buildHeaterCard(
   stroke-linecap: round;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
+}
+
+.graph-scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: #7f8aac;
+  font-size: 0.72rem;
+  line-height: 1;
 }
 </style>
