@@ -487,6 +487,7 @@ function resolveRelativePath(basePath: string, relativePath: string) {
         :motion-command-active="store.motionCommandActive"
         :disabled="store.isPrintControllable"
         :is-printing="store.isPrinting"
+        :show-machine-card="!store.isPrintControllable"
         @action="handleAction"
       />
 

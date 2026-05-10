@@ -40,6 +40,7 @@ const props = defineProps<{
   motionCommandActive: boolean
   disabled: boolean
   isPrinting: boolean
+  showMachineCard: boolean
 }>()
 
 const visibleBaseActions = computed(() =>
@@ -51,7 +52,7 @@ const visibleBaseActions = computed(() =>
 
 <template>
   <section class="grid">
-    <article class="action-card machine-card" :class="{ disabled }">
+    <article v-if="showMachineCard" class="action-card machine-card" :class="{ disabled }">
       <span class="accent" style="background: #ffd04d"></span>
       <strong>Machine</strong>
       <div class="machine-grid">
