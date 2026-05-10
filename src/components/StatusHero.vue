@@ -1,5 +1,9 @@
 <script setup lang="ts">
-defineProps<{
+import { computed, onMounted, ref } from 'vue'
+
+const HERO_COLLAPSED_STORAGE_KEY = 'skipper:print-hero-collapsed'
+
+const props = defineProps<{
   fileName: string
   stateLabel: string
   progress: number
@@ -13,11 +17,45 @@ defineProps<{
   thumbnailUrl?: string
   showThumbnail?: boolean
 }>()
+
+const isCollapsed = ref(false)
+
+const progressPercent = computed(() => Math.round(props.progress * 100))
+const showMetrics = computed(() => props.showPrintMetrics)
+
+onMounted(() => {
+  const rawValue = window.localStorage.getItem(HERO_COLLAPSED_STORAGE_KEY)
+  isCollapsed.value = rawValue === 'true'
+})
+
+function toggleCollapsed() {
+  isCollapsed.value = !isCollapsed.value
+  window.localStorage.setItem(HERO_COLLAPSED_STORAGE_KEY, String(isCollapsed.value))
+}
 </script>
 
 <template>
-  <section class="hero-card" :class="{ 'hero-card--no-thumbnail': !showThumbnail }">
-    <div v-if="showThumbnail" class="thumbnail" :class="{ placeholder: !thumbnailUrl }">
+  <section
+    class="hero-card"
+    :class="{
+      'hero-card--collapsed': isCollapsed,
+      'hero-card--no-thumbnail': !showThumbnail || isCollapsed,
+    }"
+    role="button"
+    tabindex="0"
+    :aria-expanded="(!isCollapsed).toString()"
+    :aria-label="
+      isCollapsed ? 'Expand current print job details' : 'Collapse current print job details'
+    "
+    @click="toggleCollapsed"
+    @keydown.enter.prevent="toggleCollapsed"
+    @keydown.space.prevent="toggleCollapsed"
+  >
+    <div
+      v-if="showThumbnail && !isCollapsed"
+      class="thumbnail"
+      :class="{ placeholder: !thumbnailUrl }"
+    >
       <img v-if="thumbnailUrl" :src="thumbnailUrl" :alt="`${fileName} thumbnail`" />
       <template v-else>
         <div class="boat">SKIPPER</div>
@@ -26,30 +64,30 @@ defineProps<{
     </div>
 
     <div class="hero-content">
-      <h2>{{ fileName }}</h2>
-      <p class="state">{{ stateLabel }}</p>
-      <p v-if="statusMessage" class="message">{{ statusMessage }}</p>
+      <div class="hero-heading">
+        <div class="hero-copy">
+          <h2>{{ fileName }}</h2>
+          <p class="state">{{ stateLabel }}</p>
+        </div>
+      </div>
+      <p v-if="statusMessage && !isCollapsed" class="message">{{ statusMessage }}</p>
 
       <div v-if="showProgress" class="progress-row">
         <div class="track">
-          <div class="fill" :style="{ width: `${Math.round(progress * 100)}%` }"></div>
+          <div class="fill" :style="{ width: `${progressPercent}%` }"></div>
         </div>
-        <strong>{{ Math.round(progress * 100) }}%</strong>
+        <strong>{{ progressPercent }}%</strong>
       </div>
 
-      <div
-        v-if="showPrintMetrics && (etaLabel !== 'Estimating' || currentLayer !== null)"
-        class="metrics"
-      >
-        <div v-if="etaLabel !== 'Estimating'">
+      <div v-if="showMetrics" class="metrics">
+        <div>
           <span class="metric-label">ETA</span>
           <strong>{{ etaLabel }}</strong>
-          <span class="metric-subvalue">
-            {{
-              estimatedCompletionLabel === 'Estimating'
-                ? estimatedCompletionLabel
-                : `Done by ${estimatedCompletionLabel}`
-            }}
+          <span
+            v-if="!isCollapsed && estimatedCompletionLabel !== 'Estimating'"
+            class="metric-subvalue"
+          >
+            {{ `Done by ${estimatedCompletionLabel}` }}
           </span>
         </div>
 
@@ -72,6 +110,26 @@ defineProps<{
   border: 1px solid rgba(112, 130, 168, 0.16);
   border-radius: 1.7rem;
   background: linear-gradient(180deg, rgba(18, 23, 37, 0.96), rgba(12, 15, 24, 0.96));
+  cursor: pointer;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+
+.hero-card:hover {
+  border-color: rgba(112, 130, 168, 0.28);
+}
+
+.hero-card:focus-visible {
+  outline: none;
+  border-color: rgba(87, 242, 143, 0.55);
+  box-shadow: 0 0 0 3px rgba(87, 242, 143, 0.18);
+}
+
+.hero-card--collapsed {
+  gap: 0.85rem;
+  padding: 1rem 1.1rem;
 }
 
 .thumbnail {
@@ -105,6 +163,17 @@ defineProps<{
   font-weight: 800;
   letter-spacing: 0.08em;
   color: #edf2ff;
+}
+
+.hero-heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 0.8rem;
+}
+
+.hero-copy {
+  min-width: 0;
 }
 
 .hero-content h2 {
@@ -186,6 +255,16 @@ defineProps<{
   font-size: 0.9rem;
 }
 
+.hero-card--collapsed .state {
+  margin-top: 0.3rem;
+  font-size: 1.1rem;
+}
+
+.hero-card--collapsed .progress-row,
+.hero-card--collapsed .metrics {
+  margin-top: 0;
+}
+
 @media (min-width: 720px) {
   .hero-content h2 {
     display: block;
@@ -200,6 +279,10 @@ defineProps<{
 
   .hero-card--no-thumbnail {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hero-card--collapsed {
+    align-items: start;
   }
 
   .thumbnail {
