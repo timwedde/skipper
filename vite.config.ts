@@ -54,6 +54,12 @@ export default defineConfig({
     }),
     vueDevTools(),
   ],
+  server: {
+    allowedHosts: ['85eb-94-31-108-105.ngrok-free.app'],
+  },
+  preview: {
+    allowedHosts: ['85eb-94-31-108-105.ngrok-free.app'],
+  },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url))
