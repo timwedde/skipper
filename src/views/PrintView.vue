@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ChevronLeft, Maximize2, Minimize2 } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -336,9 +337,7 @@ function resolveRelativePath(basePath: string, relativePath: string) {
     <template v-if="store.isConnected || store.isConnecting">
       <header class="topbar">
         <button class="topbar-button" type="button" @click="openPrinterList">
-          <svg class="topbar-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <polyline points="15 18 9 12 15 6" />
-          </svg>
+          <ChevronLeft class="topbar-icon" aria-hidden="true" />
         </button>
 
         <div class="printer-summary">
@@ -350,18 +349,8 @@ function resolveRelativePath(basePath: string, relativePath: string) {
 
         <div class="topbar-actions">
           <button class="topbar-button mobile-only" type="button" @click="toggleFullscreen">
-            <svg v-if="isFullscreen" class="topbar-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <polyline points="4 14 10 14 10 20" />
-              <polyline points="20 10 14 10 14 4" />
-              <line x1="14" y1="10" x2="21" y2="3" />
-              <line x1="3" y1="21" x2="10" y2="14" />
-            </svg>
-            <svg v-else class="topbar-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <polyline points="15 3 21 3 21 9" />
-              <polyline points="9 21 3 21 3 15" />
-              <line x1="14" y1="10" x2="21" y2="3" />
-              <line x1="3" y1="21" x2="10" y2="14" />
-            </svg>
+            <Minimize2 v-if="isFullscreen" class="topbar-icon" aria-hidden="true" />
+            <Maximize2 v-else class="topbar-icon" aria-hidden="true" />
           </button>
           <span class="status-pill" :class="store.connectionBadge.tone">
             {{ store.connectionBadge.label }}

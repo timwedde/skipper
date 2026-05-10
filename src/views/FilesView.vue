@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Folder } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
@@ -766,7 +767,9 @@ function getDeleteLabel(path: string) {
             type="button"
             @click="navigateToDirectory(directory.path)"
           >
-            <div class="directory-icon">DIR</div>
+            <div class="directory-icon" aria-hidden="true">
+              <Folder />
+            </div>
             <div>
               <strong>{{ directory.dirname }}</strong>
               <p>{{ formatDate(directory.modified) }}</p>
@@ -1402,8 +1405,16 @@ h2,
   min-width: 4.2rem;
   min-height: 4.2rem;
   color: #7bd7ff;
-  font-weight: 800;
-  letter-spacing: 0.08em;
+}
+
+.directory-icon svg {
+  width: 1.65rem;
+  height: 1.65rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .directory-card strong,

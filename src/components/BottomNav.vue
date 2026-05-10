@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { FolderOpen, Printer, Terminal } from 'lucide-vue-next'
 import { RouterLink, useRoute } from 'vue-router'
 
 const route = useRoute()
@@ -8,9 +9,9 @@ const printerId = computed(() =>
 )
 
 const items = [
-  { path: 'print', label: 'Print', icon: '▦' },
-  { path: 'files', label: 'Files', icon: '□' },
-  { path: 'console', label: 'Console', icon: '>_' },
+  { path: 'print', label: 'Print', icon: Printer },
+  { path: 'files', label: 'Files', icon: FolderOpen },
+  { path: 'console', label: 'Console', icon: Terminal },
 ]
 </script>
 
@@ -23,7 +24,7 @@ const items = [
       class="nav-link"
       :class="{ active: route.name === item.path }"
     >
-      <span class="nav-icon">{{ item.icon }}</span>
+      <component :is="item.icon" class="nav-icon" aria-hidden="true" />
       <span>{{ item.label }}</span>
     </RouterLink>
   </nav>
@@ -54,8 +55,9 @@ const items = [
 }
 
 .nav-icon {
-  font-size: 1rem;
-  letter-spacing: -0.08em;
+  width: 1rem;
+  height: 1rem;
+  stroke-width: 2.1;
 }
 
 .nav-link.active {
@@ -75,7 +77,8 @@ const items = [
   }
 
   .nav-icon {
-    font-size: 1.1rem;
+    width: 1.1rem;
+    height: 1.1rem;
   }
 }
 </style>

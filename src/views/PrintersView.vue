@@ -1,4 +1,17 @@
 <script setup lang="ts">
+import {
+  BedDouble,
+  ChevronRight,
+  Clock3,
+  Layers2,
+  Maximize2,
+  Minimize2,
+  Pencil,
+  Plus,
+  Printer,
+  Thermometer,
+  Trash2,
+} from 'lucide-vue-next'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -673,11 +686,7 @@ type PrinterOverviewState = {
     <header class="topbar">
       <div class="topbar-left">
         <div class="topbar-icon-shell" aria-hidden="true">
-          <svg viewBox="0 0 24 24">
-            <path d="M7 8V4h10v4" />
-            <path d="M6 17H5a2 2 0 0 1-2-2v-5a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v5a2 2 0 0 1-2 2h-1" />
-            <path d="M7 14h10v6H7z" />
-          </svg>
+          <Printer />
         </div>
 
         <div class="topbar-title">
@@ -686,18 +695,8 @@ type PrinterOverviewState = {
       </div>
 
       <button class="topbar-button mobile-only" type="button" @click="toggleFullscreen">
-        <svg v-if="isFullscreen" class="topbar-icon" viewBox="0 0 24 24" aria-hidden="true">
-          <polyline points="4 14 10 14 10 20" />
-          <polyline points="20 10 14 10 14 4" />
-          <line x1="14" y1="10" x2="21" y2="3" />
-          <line x1="3" y1="21" x2="10" y2="14" />
-        </svg>
-        <svg v-else class="topbar-icon" viewBox="0 0 24 24" aria-hidden="true">
-          <polyline points="15 3 21 3 21 9" />
-          <polyline points="9 21 3 21 3 15" />
-          <line x1="14" y1="10" x2="21" y2="3" />
-          <line x1="3" y1="21" x2="10" y2="14" />
-        </svg>
+        <Minimize2 v-if="isFullscreen" class="topbar-icon" aria-hidden="true" />
+        <Maximize2 v-else class="topbar-icon" aria-hidden="true" />
       </button>
 
       <div class="topbar-actions">
@@ -708,10 +707,7 @@ type PrinterOverviewState = {
           @click="openAddPrinterPanel"
           aria-label="Add printer"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 5v14" />
-            <path d="M5 12h14" />
-          </svg>
+          <Plus aria-hidden="true" />
         </button>
 
         <button class="topbar-button edit-toggle" type="button" @click="toggleEditMode">
@@ -741,10 +737,7 @@ type PrinterOverviewState = {
             aria-label="Edit printer"
             @click="handleConnectionActionClick($event, () => openEditPrinterPanel(printer.id))"
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 20h9" />
-              <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-            </svg>
+            <Pencil aria-hidden="true" />
           </button>
 
           <img
@@ -777,7 +770,9 @@ type PrinterOverviewState = {
           <div class="metric-row">
             <template v-if="printer.eta && printer.layers">
               <div class="metric-pill">
-                <span class="metric-icon">◷</span>
+                <span class="metric-icon" aria-hidden="true">
+                  <Clock3 />
+                </span>
                 <div>
                   <strong>{{ printer.eta }}</strong>
                   <small>left</small>
@@ -785,7 +780,9 @@ type PrinterOverviewState = {
               </div>
 
               <div class="metric-pill">
-                <span class="metric-icon">▤</span>
+                <span class="metric-icon" aria-hidden="true">
+                  <Layers2 />
+                </span>
                 <div>
                   <strong>{{ printer.layers }}</strong>
                   <small>layers</small>
@@ -796,13 +793,7 @@ type PrinterOverviewState = {
             <template v-else-if="printer.nozzleTemp">
               <div class="metric-pill">
                 <span class="metric-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24">
-                    <path d="M9 4.5h6" />
-                    <path d="M8 4.5h8v5l-2.25 3.25v2.25l-1.75 2.5-1.75-2.5v-2.25L8 9.5Z" />
-                    <path d="M11 17.5h2" />
-                    <path d="M12 20v.5" />
-                    <path d="M9 8h6" />
-                  </svg>
+                  <Thermometer />
                 </span>
                 <div>
                   <strong>{{ printer.nozzleTemp }}</strong>
@@ -812,16 +803,7 @@ type PrinterOverviewState = {
 
               <div v-if="printer.bedTemp" class="metric-pill">
                 <span class="metric-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24">
-                    <path d="M4 9.5h16" />
-                    <path d="M6 9.5v5h12v-5" />
-                    <path d="M8 14.5v1.5" />
-                    <path d="M12 14.5v1.5" />
-                    <path d="M16 14.5v1.5" />
-                    <path d="M8 5.5c0 1-.75 1.4-.75 2.4S8 9.3 8 10.3" />
-                    <path d="M12 4.5c0 1-.75 1.4-.75 2.4S12 8.3 12 9.3" />
-                    <path d="M16 5.5c0 1-.75 1.4-.75 2.4S16 9.3 16 10.3" />
-                  </svg>
+                  <BedDouble />
                 </span>
                 <div>
                   <strong>{{ printer.bedTemp }}</strong>
@@ -856,18 +838,10 @@ type PrinterOverviewState = {
             aria-label="Remove printer"
             @click="handleConnectionActionClick($event, () => requestRemoval(printer.id))"
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M3 6h18" />
-              <path d="M8 6V4h8v2" />
-              <path d="M19 6l-1 14H6L5 6" />
-              <path d="M10 11v6" />
-              <path d="M14 11v6" />
-            </svg>
+            <Trash2 aria-hidden="true" />
           </button>
 
-          <svg v-else viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M9 5l7 7-7 7" />
-          </svg>
+          <ChevronRight v-else aria-hidden="true" />
         </div>
       </article>
     </section>
