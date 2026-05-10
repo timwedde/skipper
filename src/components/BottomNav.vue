@@ -40,7 +40,7 @@ const items = [
   padding: 0.55rem 0.75rem calc(0.55rem + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid rgba(132, 149, 188, 0.14);
   background: rgba(7, 10, 17, 0.94);
-  backdrop-filter: blur(22px);
+  backdrop-filter: blur(14px);
 }
 
 .nav-link {

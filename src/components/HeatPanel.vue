@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { usePrinterStore } from '../stores/printer'
 
@@ -19,6 +19,26 @@ const manualTarget = ref(0)
 const selectedValue = ref<string | number | null>(null)
 const customInputOpen = ref(false)
 const customInput = ref<HTMLInputElement | null>(null)
+const shouldRenderContent = ref(props.open)
+let prewarmTimer: number | null = null
+
+onMounted(() => {
+  if (shouldRenderContent.value) {
+    return
+  }
+
+  prewarmTimer = window.setTimeout(() => {
+    shouldRenderContent.value = true
+    prewarmTimer = null
+  }, 0)
+})
+
+onBeforeUnmount(() => {
+  if (prewarmTimer !== null) {
+    window.clearTimeout(prewarmTimer)
+    prewarmTimer = null
+  }
+})
 
 const config = computed(() => {
   if (props.heater === 'heater_bed') {
@@ -49,6 +69,7 @@ watch(
       return
     }
 
+    shouldRenderContent.value = true
     manualTarget.value = config.value.target
     customInputOpen.value = false
 
@@ -108,8 +129,8 @@ const customLabel = computed(() => {
 </script>
 
 <template>
-  <div v-if="open" class="backdrop" @click.self="emit('close')">
-    <section class="panel">
+  <div v-show="open" class="backdrop" @click.self="emit('close')">
+    <section v-if="shouldRenderContent" class="panel">
       <header class="panel-header">
         <div>
           <p class="eyebrow">Heat</p>
@@ -193,7 +214,7 @@ const customLabel = computed(() => {
   border: 1px solid rgba(122, 140, 180, 0.22);
   border-radius: 1.5rem;
   background: linear-gradient(180deg, rgba(19, 24, 38, 0.98), rgba(10, 13, 22, 0.98));
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.4);
 }
 
 .panel-header,

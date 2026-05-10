@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { usePrinterStore } from '../stores/printer'
 
@@ -17,6 +17,8 @@ const snapPoints = [0, 25, 50, 75, 100]
 const sliderSpeeds = ref<Record<string, number>>({})
 const draggingFans = ref<Record<string, boolean>>({})
 const thumbRadiusRem = 0.625
+const shouldRenderContent = ref(props.open)
+let prewarmTimer: number | null = null
 
 const fanOptions = computed(() =>
   store.controllableFans.map((fanName) => ({
@@ -24,8 +26,27 @@ const fanOptions = computed(() =>
     label:
       fanName === 'fan' ? 'Part Cooling' : fanName.replace('fan_generic ', '').replaceAll('_', ' '),
     currentSpeed: store.getDisplayedFanSpeed(fanName),
+    pending: store.isFanWritePending(fanName),
   })),
 )
+
+onMounted(() => {
+  if (shouldRenderContent.value) {
+    return
+  }
+
+  prewarmTimer = window.setTimeout(() => {
+    shouldRenderContent.value = true
+    prewarmTimer = null
+  }, 0)
+})
+
+onBeforeUnmount(() => {
+  if (prewarmTimer !== null) {
+    window.clearTimeout(prewarmTimer)
+    prewarmTimer = null
+  }
+})
 
 watch(
   () => [props.open, fanOptions.value.map((fan) => `${fan.name}:${fan.currentSpeed}`).join('|')],
@@ -36,35 +57,49 @@ watch(
       return
     }
 
+    shouldRenderContent.value = true
+    const currentFanNames = new Set(fanOptions.value.map((fan) => fan.name))
+    const nextSliderSpeeds = { ...sliderSpeeds.value }
+    const nextDraggingFans = { ...draggingFans.value }
+    let sliderSpeedsChanged = false
+    let draggingFansChanged = false
+
     for (const fan of fanOptions.value) {
-      if (!draggingFans.value[fan.name]) {
-        setSliderSpeed(fan.name, fan.currentSpeed)
+      if (!nextDraggingFans[fan.name] && nextSliderSpeeds[fan.name] !== fan.currentSpeed) {
+        nextSliderSpeeds[fan.name] = fan.currentSpeed
+        sliderSpeedsChanged = true
       }
     }
 
-    for (const fanName of Object.keys(sliderSpeeds.value)) {
-      if (!fanOptions.value.some((fan) => fan.name === fanName)) {
-        const nextSliderSpeeds = { ...sliderSpeeds.value }
+    for (const fanName of Object.keys(nextSliderSpeeds)) {
+      if (!currentFanNames.has(fanName)) {
         delete nextSliderSpeeds[fanName]
-        sliderSpeeds.value = nextSliderSpeeds
-
-        const nextDraggingFans = { ...draggingFans.value }
         delete nextDraggingFans[fanName]
-        draggingFans.value = nextDraggingFans
-        continue
+        sliderSpeedsChanged = true
+        draggingFansChanged = true
       }
+    }
+
+    if (sliderSpeedsChanged) {
+      sliderSpeeds.value = nextSliderSpeeds
+    }
+
+    if (draggingFansChanged) {
+      draggingFans.value = nextDraggingFans
     }
   },
   { immediate: true },
 )
 
-function getSliderSpeed(fanName: string) {
-  return draggingFans.value[fanName]
-    ? (sliderSpeeds.value[fanName] ?? store.getDisplayedFanSpeed(fanName))
-    : store.getDisplayedFanSpeed(fanName)
+function getSliderSpeed(fanName: string, currentSpeed: number) {
+  return draggingFans.value[fanName] ? (sliderSpeeds.value[fanName] ?? currentSpeed) : currentSpeed
 }
 
 function setSliderSpeed(fanName: string, speedPercent: number) {
+  if (sliderSpeeds.value[fanName] === speedPercent) {
+    return
+  }
+
   sliderSpeeds.value = {
     ...sliderSpeeds.value,
     [fanName]: speedPercent,
@@ -72,6 +107,10 @@ function setSliderSpeed(fanName: string, speedPercent: number) {
 }
 
 function setDraggingState(fanName: string, isDragging: boolean) {
+  if (draggingFans.value[fanName] === isDragging) {
+    return
+  }
+
   draggingFans.value = {
     ...draggingFans.value,
     [fanName]: isDragging,
@@ -85,7 +124,8 @@ function updateSliderSpeed(fanName: string, rawValue: number) {
 }
 
 async function commitSliderSpeed(fanName: string) {
-  const nextSpeed = getSliderSpeed(fanName)
+  const fan = fanOptions.value.find((entry) => entry.name === fanName)
+  const nextSpeed = getSliderSpeed(fanName, fan?.currentSpeed ?? 0)
   setSliderSpeed(fanName, nextSpeed)
   setDraggingState(fanName, false)
   await store.setFanSpeed(fanName, nextSpeed)
@@ -97,8 +137,8 @@ async function setMarkedSpeed(fanName: string, speedPercent: number) {
   await store.setFanSpeed(fanName, speedPercent)
 }
 
-function sliderFill(fanName: string) {
-  return `${getSliderSpeed(fanName)}%`
+function sliderFill(fanName: string, currentSpeed: number) {
+  return `${getSliderSpeed(fanName, currentSpeed)}%`
 }
 
 function markPosition(mark: number) {
@@ -107,8 +147,8 @@ function markPosition(mark: number) {
 </script>
 
 <template>
-  <div v-if="open" class="backdrop" @click.self="emit('close')">
-    <section class="panel">
+  <div v-show="open" class="backdrop" @click.self="emit('close')">
+    <section v-if="shouldRenderContent" class="panel">
       <header class="panel-header">
         <div>
           <p class="eyebrow">Cooling</p>
@@ -125,14 +165,14 @@ function markPosition(mark: number) {
           v-for="fan in fanOptions"
           :key="fan.name"
           class="fan-section"
-          :class="{ pending: store.isFanWritePending(fan.name) }"
-          :style="{ '--fill': sliderFill(fan.name) }"
+          :class="{ pending: fan.pending }"
+          :style="{ '--fill': sliderFill(fan.name, fan.currentSpeed) }"
         >
           <div class="section-header">
             <div>
               <h3>{{ fan.label }}</h3>
             </div>
-            <strong>{{ getSliderSpeed(fan.name) }}%</strong>
+            <strong>{{ getSliderSpeed(fan.name, fan.currentSpeed) }}%</strong>
           </div>
 
           <div class="slider-shell">
@@ -143,7 +183,7 @@ function markPosition(mark: number) {
               max="100"
               step="1"
               :disabled="store.motionCommandActive"
-              :value="getSliderSpeed(fan.name)"
+              :value="getSliderSpeed(fan.name, fan.currentSpeed)"
               @input="
                 updateSliderSpeed(fan.name, Number(($event.target as HTMLInputElement).value))
               "
@@ -202,7 +242,7 @@ function markPosition(mark: number) {
   border: 1px solid rgba(122, 140, 180, 0.22);
   border-radius: 1.5rem;
   background: linear-gradient(180deg, rgba(19, 24, 38, 0.98), rgba(10, 13, 22, 0.98));
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.4);
 }
 
 .panel-header,

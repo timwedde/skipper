@@ -7,6 +7,7 @@ import { useFullscreen } from '../composables/useFullscreen'
 import { MoonrakerClient } from '../services/moonraker'
 import { usePrinterStore } from '../stores/printer'
 import type { ConnectionProfile, PrintMetadata, PrinterObjectMap } from '../types/moonraker'
+import { measureInteractionPhaseOnNextFrame, startInteractionMeasure } from '../utils/performance'
 import { resolveCurrentLayer, resolveTotalLayer } from '../utils/print-layers'
 
 const router = useRouter()
@@ -19,6 +20,11 @@ const editingPrinterId = ref<string | null>(null)
 const pendingRemovalPrinterId = ref<string | null>(null)
 const overviewState = ref<Record<string, PrinterOverviewState>>({})
 let refreshTimer: number | null = null
+let scheduledRefreshFrame: number | null = null
+let overviewRefreshGeneration = 0
+
+const OVERVIEW_PROBE_CONCURRENCY = 3
+const THUMBNAIL_PROBE_CONCURRENCY = 2
 
 const printerCards = computed(() =>
   store.printers.map((printer) => {
@@ -71,18 +77,26 @@ watch(
       })),
     ),
   () => {
-    void refreshOverviewStates()
+    scheduleOverviewRefresh()
   },
 )
 
 onMounted(() => {
-  void refreshOverviewStates()
+  measureInteractionPhaseOnNextFrame('openPrinterList', 'view-visible', true)
+  scheduleOverviewRefresh()
   refreshTimer = window.setInterval(() => {
-    void refreshOverviewStates()
+    scheduleOverviewRefresh()
   }, 15000)
 })
 
 onBeforeUnmount(() => {
+  overviewRefreshGeneration += 1
+
+  if (scheduledRefreshFrame !== null) {
+    window.cancelAnimationFrame(scheduledRefreshFrame)
+    scheduledRefreshFrame = null
+  }
+
   if (refreshTimer !== null) {
     window.clearInterval(refreshTimer)
     refreshTimer = null
@@ -96,6 +110,7 @@ function openPrinter(printerId: string, canOpen: boolean) {
     return
   }
 
+  startInteractionMeasure('openPrinter')
   void router.push(`/printer/${printerId}/print`)
 }
 
@@ -205,17 +220,62 @@ function getPrinterStatus(state: PrinterOverviewState | null) {
   return { label: 'Idle', tone: 'idle' }
 }
 
+function scheduleOverviewRefresh() {
+  if (scheduledRefreshFrame !== null) {
+    window.cancelAnimationFrame(scheduledRefreshFrame)
+  }
+
+  scheduledRefreshFrame = window.requestAnimationFrame(() => {
+    scheduledRefreshFrame = null
+    void refreshOverviewStates()
+  })
+}
+
 async function refreshOverviewStates() {
-  const entries = await Promise.all(
-    store.printers.map(async (printer) => {
-      const state = await probePrinter(printer.profile)
-      return [printer.id, state] as const
-    }),
+  const generation = ++overviewRefreshGeneration
+  const printers = [...store.printers]
+  syncOverviewPrinterIds(printers.map((printer) => printer.id))
+
+  const enrichmentQueue = await mapWithConcurrency(
+    printers,
+    OVERVIEW_PROBE_CONCURRENCY,
+    async (printer) => {
+      const result = await probePrinterStatus(printer.profile)
+
+      if (!isCurrentOverviewRefresh(generation)) {
+        return null
+      }
+
+      const currentState = overviewState.value[printer.id]
+      setOverviewPrinterState(printer.id, {
+        ...result.state,
+        thumbnailPath: result.needsEnrichment ? (currentState?.thumbnailPath ?? '') : '',
+        thumbnailUrl: result.needsEnrichment ? (currentState?.thumbnailUrl ?? '') : '',
+      })
+
+      return result.needsEnrichment ? { printerId: printer.id, profile: printer.profile } : null
+    },
   )
 
-  const nextState = Object.fromEntries(entries)
-  revokeReplacedOverviewThumbnailUrls(overviewState.value, nextState)
-  overviewState.value = nextState
+  if (!isCurrentOverviewRefresh(generation)) {
+    return
+  }
+
+  const printersToEnrich = enrichmentQueue.filter(
+    (entry): entry is { printerId: string; profile: ConnectionProfile } => entry !== null,
+  )
+
+  if (printersToEnrich.length === 0) {
+    return
+  }
+
+  requestAnimationFrame(() => {
+    if (!isCurrentOverviewRefresh(generation)) {
+      return
+    }
+
+    void enrichOverviewStates(printersToEnrich, generation)
+  })
 }
 
 async function refreshOverviewStateForPrinter(printerId: string) {
@@ -223,23 +283,42 @@ async function refreshOverviewStateForPrinter(printerId: string) {
 
   if (!printer) {
     const nextState = { ...overviewState.value }
+    revokeOverviewThumbnailUrls({ [printerId]: nextState[printerId] })
     delete nextState[printerId]
     overviewState.value = nextState
     return
   }
 
-  const state = await probePrinter(printer.profile)
-  const nextState = {
-    ...overviewState.value,
-    [printerId]: state,
+  const generation = ++overviewRefreshGeneration
+  const result = await probePrinterStatus(printer.profile)
+
+  if (!isCurrentOverviewRefresh(generation)) {
+    return
   }
-  revokeReplacedOverviewThumbnailUrls(overviewState.value, nextState)
-  overviewState.value = nextState
+
+  const currentState = overviewState.value[printerId]
+  setOverviewPrinterState(printerId, {
+    ...result.state,
+    thumbnailPath: result.needsEnrichment ? (currentState?.thumbnailPath ?? '') : '',
+    thumbnailUrl: result.needsEnrichment ? (currentState?.thumbnailUrl ?? '') : '',
+  })
+
+  if (!result.needsEnrichment) {
+    return
+  }
+
+  requestAnimationFrame(() => {
+    if (!isCurrentOverviewRefresh(generation)) {
+      return
+    }
+
+    void enrichOverviewStates([{ printerId, profile: printer.profile }], generation)
+  })
 }
 
-async function probePrinter(profile: ConnectionProfile): Promise<PrinterOverviewState> {
+async function probePrinterStatus(profile: ConnectionProfile) {
   if (!profile.host) {
-    return buildOfflineState()
+    return { state: buildOfflineState(), needsEnrichment: false }
   }
 
   const client = new MoonrakerClient(profile)
@@ -249,7 +328,7 @@ async function probePrinter(profile: ConnectionProfile): Promise<PrinterOverview
 
     if (profile.authMode === 'password') {
       if (!profile.password) {
-        return buildOfflineState()
+        return { state: buildOfflineState(), needsEnrichment: false }
       }
 
       await client.login()
@@ -269,18 +348,107 @@ async function probePrinter(profile: ConnectionProfile): Promise<PrinterOverview
     ])
 
     const filename = result.status.print_stats?.filename ?? ''
-    const metadata = filename ? await client.getMetadata(filename).catch(() => null) : null
-    const thumbnailPath = metadata ? getThumbnailPath(filename, metadata.thumbnails) : ''
-    const thumbnailUrl = thumbnailPath
-      ? await client
-          .downloadFile('gcodes', thumbnailPath)
-          .then((blob) => URL.createObjectURL(blob))
-          .catch(() => '')
-      : ''
 
-    return buildOverviewState(printerInfo.state, result.status, metadata, thumbnailUrl)
+    return {
+      state: buildOverviewState(printerInfo.state, result.status, null),
+      needsEnrichment: Boolean(filename),
+    }
   } catch {
-    return buildOfflineState()
+    return { state: buildOfflineState(), needsEnrichment: false }
+  }
+}
+
+async function enrichOverviewStates(
+  printers: Array<{ printerId: string; profile: ConnectionProfile }>,
+  generation: number,
+) {
+  await mapWithConcurrency(
+    printers,
+    THUMBNAIL_PROBE_CONCURRENCY,
+    async ({ printerId, profile }) => {
+      const nextState = await enrichOverviewState(printerId, profile)
+
+      if (!nextState) {
+        return
+      }
+
+      if (!isCurrentOverviewRefresh(generation)) {
+        if (
+          nextState.thumbnailUrl &&
+          nextState.thumbnailUrl !== overviewState.value[printerId]?.thumbnailUrl
+        ) {
+          URL.revokeObjectURL(nextState.thumbnailUrl)
+        }
+        return
+      }
+
+      setOverviewPrinterState(printerId, nextState)
+    },
+  )
+}
+
+async function enrichOverviewState(printerId: string, profile: ConnectionProfile) {
+  const currentState = overviewState.value[printerId]
+  if (!currentState?.reachable || !profile.host) {
+    return null
+  }
+
+  const client = new MoonrakerClient(profile)
+
+  try {
+    await client.getAccessInfo()
+
+    if (profile.authMode === 'password') {
+      if (!profile.password) {
+        return {
+          ...currentState,
+          currentLayer: null,
+          totalLayer: null,
+          thumbnailPath: '',
+          thumbnailUrl: '',
+        }
+      }
+
+      await client.login()
+    }
+
+    const statusResult = await client.queryObjects({
+      webhooks: null,
+      print_stats: null,
+      virtual_sdcard: ['progress', 'file_position', 'is_active'],
+      display_status: ['progress'],
+      gcode_move: ['gcode_position'],
+      extruder: ['temperature'],
+      heater_bed: ['temperature'],
+    })
+    const filename = statusResult.status.print_stats?.filename ?? ''
+
+    if (!filename) {
+      return {
+        ...buildOverviewState(currentState.klippyState, statusResult.status, null),
+        thumbnailPath: '',
+        thumbnailUrl: '',
+      }
+    }
+
+    const metadata = await client.getMetadata(filename).catch(() => null)
+    const thumbnailPath = metadata ? getThumbnailPath(filename, metadata.thumbnails) : ''
+    let thumbnailUrl = currentState.thumbnailPath === thumbnailPath ? currentState.thumbnailUrl : ''
+
+    if (!thumbnailUrl && thumbnailPath) {
+      thumbnailUrl = await client
+        .downloadFile('gcodes', thumbnailPath)
+        .then((blob) => URL.createObjectURL(blob))
+        .catch(() => '')
+    }
+
+    return {
+      ...buildOverviewState(currentState.klippyState, statusResult.status, metadata, thumbnailUrl),
+      thumbnailPath,
+      thumbnailUrl,
+    }
+  } catch {
+    return null
   }
 }
 
@@ -296,6 +464,7 @@ function buildActivePrinterState(): PrinterOverviewState {
     totalLayer: store.totalLayer,
     nozzleTemp: store.status.extruder?.temperature,
     bedTemp: store.hasBed ? store.status.heater_bed?.temperature : null,
+    thumbnailPath: '',
     thumbnailUrl: '',
   }
 }
@@ -329,6 +498,7 @@ function buildOverviewState(
     totalLayer: resolveTotalLayer(status, metadata),
     nozzleTemp: status.extruder?.temperature,
     bedTemp: status.heater_bed?.temperature ?? null,
+    thumbnailPath: '',
     thumbnailUrl,
   }
 }
@@ -345,6 +515,7 @@ function buildOfflineState(): PrinterOverviewState {
     totalLayer: null,
     nozzleTemp: null,
     bedTemp: null,
+    thumbnailPath: '',
     thumbnailUrl: '',
   }
 }
@@ -401,16 +572,69 @@ function revokeOverviewThumbnailUrls(states: Record<string, PrinterOverviewState
   }
 }
 
-function revokeReplacedOverviewThumbnailUrls(
-  previousStates: Record<string, PrinterOverviewState>,
-  nextStates: Record<string, PrinterOverviewState>,
+function setOverviewPrinterState(printerId: string, nextState: PrinterOverviewState) {
+  const previousState = overviewState.value[printerId]
+
+  if (
+    previousState?.thumbnailUrl &&
+    previousState.thumbnailUrl !== nextState.thumbnailUrl &&
+    previousState.thumbnailPath !== nextState.thumbnailPath
+  ) {
+    URL.revokeObjectURL(previousState.thumbnailUrl)
+  }
+
+  overviewState.value = {
+    ...overviewState.value,
+    [printerId]: nextState,
+  }
+}
+
+function syncOverviewPrinterIds(printerIds: string[]) {
+  const validPrinterIds = new Set(printerIds)
+  const nextState = { ...overviewState.value }
+  let changed = false
+
+  for (const [printerId, state] of Object.entries(nextState)) {
+    if (validPrinterIds.has(printerId)) {
+      continue
+    }
+
+    if (state.thumbnailUrl) {
+      URL.revokeObjectURL(state.thumbnailUrl)
+    }
+
+    delete nextState[printerId]
+    changed = true
+  }
+
+  if (changed) {
+    overviewState.value = nextState
+  }
+}
+
+function isCurrentOverviewRefresh(generation: number) {
+  return generation === overviewRefreshGeneration
+}
+
+async function mapWithConcurrency<TItem, TResult>(
+  items: TItem[],
+  concurrency: number,
+  task: (item: TItem, index: number) => Promise<TResult>,
 ) {
-  for (const [printerId, previousState] of Object.entries(previousStates)) {
-    const nextState = nextStates[printerId]
-    if (previousState.thumbnailUrl && previousState.thumbnailUrl !== nextState?.thumbnailUrl) {
-      URL.revokeObjectURL(previousState.thumbnailUrl)
+  const results = Array.from({ length: items.length }) as TResult[]
+  let nextIndex = 0
+
+  async function worker() {
+    while (nextIndex < items.length) {
+      const currentIndex = nextIndex
+      nextIndex += 1
+      results[currentIndex] = await task(items[currentIndex]!, currentIndex)
     }
   }
+
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, () => worker()))
+
+  return results
 }
 
 function formatDuration(totalSeconds: number) {
@@ -439,6 +663,7 @@ type PrinterOverviewState = {
   totalLayer: number | null
   nozzleTemp: number | null | undefined
   bedTemp: number | null | undefined
+  thumbnailPath: string
   thumbnailUrl: string
 }
 </script>

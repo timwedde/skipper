@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { usePrinterStore } from '../stores/printer'
 
@@ -25,7 +25,9 @@ const length = ref(20)
 const extrusionReady = ref(false)
 const activeDirection = ref<'extrude' | 'retract' | null>(null)
 const recentDirection = ref<'extrude' | 'retract' | null>(null)
+const shouldRenderContent = ref(props.open)
 let recentDirectionTimer: number | null = null
+let prewarmTimer: number | null = null
 
 const currentTemperature = computed(() => store.status.extruder?.temperature ?? 0)
 const targetTemperature = computed(() => store.status.extruder?.target ?? 0)
@@ -43,12 +45,24 @@ watch(
       return
     }
 
+    shouldRenderContent.value = true
     feedRate.value = 10
     volumeRate.value = feedRateToVolumeRate(feedRate.value)
     length.value = 20
     extrusionReady.value = currentTemperature.value >= MIN_EXTRUDE_TEMPERATURE
   },
 )
+
+onMounted(() => {
+  if (shouldRenderContent.value) {
+    return
+  }
+
+  prewarmTimer = window.setTimeout(() => {
+    shouldRenderContent.value = true
+    prewarmTimer = null
+  }, 0)
+})
 
 watch(currentTemperature, (temperature) => {
   if (temperature >= MIN_EXTRUDE_TEMPERATURE) {
@@ -72,6 +86,11 @@ function clearRecentDirection() {
 
 onBeforeUnmount(() => {
   clearRecentDirection()
+
+  if (prewarmTimer !== null) {
+    window.clearTimeout(prewarmTimer)
+    prewarmTimer = null
+  }
 })
 
 function normalizeLength() {
@@ -155,8 +174,8 @@ function volumeRateToFeedRate(value: number) {
 </script>
 
 <template>
-  <div v-if="open" class="backdrop" @click.self="emit('close')">
-    <section class="panel">
+  <div v-show="open" class="backdrop" @click.self="emit('close')">
+    <section v-if="shouldRenderContent" class="panel">
       <header class="panel-header">
         <div>
           <p class="eyebrow">Extrude</p>
@@ -284,7 +303,7 @@ function volumeRateToFeedRate(value: number) {
   border: 1px solid rgba(122, 140, 180, 0.22);
   border-radius: 1.5rem;
   background: linear-gradient(180deg, rgba(19, 24, 38, 0.98), rgba(10, 13, 22, 0.98));
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.4);
 }
 
 .panel-header,

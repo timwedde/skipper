@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
 import CancelPrintPanel from '../components/CancelPrintPanel.vue'
 import ConnectionPanel from '../components/ConnectionPanel.vue'
@@ -17,8 +17,10 @@ import TemperatureCard from '../components/TemperatureCard.vue'
 import { useFullscreen } from '../composables/useFullscreen'
 import { MoonrakerClient } from '../services/moonraker'
 import { usePrinterStore } from '../stores/printer'
+import { measureInteractionPhaseOnNextFrame, startInteractionMeasure } from '../utils/performance'
 
 const store = usePrinterStore()
+const route = useRoute()
 const router = useRouter()
 const { isFullscreen, toggle: toggleFullscreen } = useFullscreen()
 const isConnectionPanelOpen = ref(false)
@@ -109,11 +111,39 @@ onBeforeUnmount(() => {
   clearHeroThumbnail()
 })
 
+onMounted(() => {
+  measureInteractionPhaseOnNextFrame('openPrinter', 'view-visible', true)
+})
+
+watch(
+  () => route.params.printerId,
+  (printerId, previousPrinterId) => {
+    if (typeof printerId !== 'string' || printerId === previousPrinterId) {
+      return
+    }
+
+    measureInteractionPhaseOnNextFrame('openPrinter', 'view-visible', true)
+  },
+)
+
+watch(activeHeater, (heater) => {
+  if (heater !== null) {
+    measureInteractionPhaseOnNextFrame('openHeaterPanel', 'panel-visible', true)
+  }
+})
+
+watch(isCoolingPanelOpen, (open) => {
+  if (open) {
+    measureInteractionPhaseOnNextFrame("handleAction('fans')", 'panel-visible', true)
+  }
+})
+
 function openConnectionPanel() {
   isConnectionPanelOpen.value = true
 }
 
 function openPrinterList() {
+  startInteractionMeasure('openPrinterList')
   void router.push('/printers')
 }
 
@@ -151,11 +181,13 @@ function openHeaterPanel(heater: 'extruder' | 'heater_bed') {
     return
   }
 
+  startInteractionMeasure('openHeaterPanel')
   activeHeater.value = heater
 }
 
 function handleAction(action: string) {
   if (action === 'fans') {
+    startInteractionMeasure("handleAction('fans')")
     isCoolingPanelOpen.value = true
     return
   }

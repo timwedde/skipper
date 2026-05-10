@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed } from 'vue'
 
 import type { TemperatureSample } from '../types/moonraker'
-import { getTemperatureChartBounds } from '../utils/temperature-chart'
+import { useTemperatureChartClock } from '../composables/useTemperatureChartClock'
+import { buildTemperatureGraph } from '../utils/temperature-graph'
 
 const props = defineProps<{
   extruderCurrent: number | undefined
@@ -19,23 +20,7 @@ const emit = defineEmits<{
   select: [heater: 'extruder' | 'heater_bed']
 }>()
 
-const WINDOW_SECONDS = 300
-const GRAPH_UPDATE_INTERVAL_MS = 500
-const SMOOTHING_RADIUS = 5
-const tick = ref(Date.now())
-let tickTimer: number | null = null
-
-onMounted(() => {
-  tickTimer = window.setInterval(() => {
-    tick.value = Date.now()
-  }, GRAPH_UPDATE_INTERVAL_MS)
-})
-
-onBeforeUnmount(() => {
-  if (tickTimer !== null) {
-    window.clearInterval(tickTimer)
-  }
-})
+const tick = useTemperatureChartClock()
 
 const renderTime = computed(() => {
   void tick.value
@@ -90,11 +75,7 @@ function buildHeaterCard(
   series: TemperatureSample[] | undefined,
   currentRenderTime: number | null,
 ) {
-  const visibleSeries = buildVisibleSeries(series ?? [], currentRenderTime)
-  const smoothedSeries = smoothTemperatureSeries(visibleSeries)
-  const values = smoothedSeries.map((sample) => sample.value)
-  const chartBounds = getTemperatureChartBounds(values, current ?? 0)
-  const chartPoints = buildChartPoints(smoothedSeries, currentRenderTime, chartBounds)
+  const graph = buildTemperatureGraph(series, currentRenderTime, current ?? 0)
 
   return {
     key,
@@ -102,116 +83,11 @@ function buildHeaterCard(
     color,
     current,
     target,
-    max: chartBounds.max,
-    min: chartBounds.min,
-    pathData: buildPathData(chartPoints),
-    areaPathData: buildAreaPathData(chartPoints),
+    max: graph.max,
+    min: graph.min,
+    pathData: graph.pathData,
+    areaPathData: graph.areaPathData,
   }
-}
-
-function buildVisibleSeries(series: TemperatureSample[], currentRenderTime: number | null) {
-  if (series.length === 0) {
-    return [] as TemperatureSample[]
-  }
-
-  if (currentRenderTime === null) {
-    return series
-  }
-
-  const cutoff = currentRenderTime - WINDOW_SECONDS
-  const filtered = series.filter((sample) => sample.time >= cutoff)
-  const lastSample = filtered.at(-1) ?? series.at(-1)
-
-  if (!lastSample) {
-    return filtered
-  }
-
-  if (lastSample.time < currentRenderTime) {
-    return [...filtered, { time: currentRenderTime, value: lastSample.value }]
-  }
-
-  return filtered
-}
-
-function buildChartPoints(
-  samples: TemperatureSample[],
-  currentRenderTime: number | null,
-  chartBounds: { min: number; max: number },
-) {
-  if (samples.length < 2 || currentRenderTime === null) {
-    return [] as Array<{ x: number; y: number }>
-  }
-
-  const { min, max } = chartBounds
-  const range = max - min
-  const windowStart = currentRenderTime - WINDOW_SECONDS
-
-  return samples.map((sample) => ({
-    x: ((sample.time - windowStart) / WINDOW_SECONDS) * 100,
-    y: 100 - ((sample.value - min) / range) * 72 - 12,
-  }))
-}
-
-function buildPathData(chartPoints: Array<{ x: number; y: number }>) {
-  if (chartPoints.length === 0) {
-    return ''
-  }
-
-  const [firstPoint, ...rest] = chartPoints
-  if (!firstPoint) {
-    return ''
-  }
-
-  return `M ${firstPoint.x},${firstPoint.y} ${rest.map((point) => `L ${point.x},${point.y}`).join(' ')}`
-}
-
-function buildAreaPathData(chartPoints: Array<{ x: number; y: number }>) {
-  if (chartPoints.length === 0) {
-    return ''
-  }
-
-  const baselineY = 96
-  const [firstPoint, ...rest] = chartPoints
-  const lastPoint = chartPoints.at(-1)
-
-  if (!firstPoint || !lastPoint) {
-    return ''
-  }
-
-  return [
-    `M ${firstPoint.x},${baselineY}`,
-    `L ${firstPoint.x},${firstPoint.y}`,
-    ...rest.map((point) => `L ${point.x},${point.y}`),
-    `L ${lastPoint.x},${baselineY}`,
-    'Z',
-  ].join(' ')
-}
-
-function smoothTemperatureSeries(series: TemperatureSample[]) {
-  if (series.length < 3) {
-    return series
-  }
-
-  return series.map((sample, index) => {
-    let total = 0
-    let count = 0
-
-    for (let offset = -SMOOTHING_RADIUS; offset <= SMOOTHING_RADIUS; offset += 1) {
-      const neighbor = series[index + offset]
-
-      if (!neighbor) {
-        continue
-      }
-
-      total += neighbor.value
-      count += 1
-    }
-
-    return {
-      ...sample,
-      value: total / count,
-    }
-  })
 }
 </script>
 

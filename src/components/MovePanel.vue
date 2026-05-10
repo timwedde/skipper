@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { usePrinterStore } from '../stores/printer'
 
@@ -17,7 +17,9 @@ const jogSteps = [0.1, 1, 10, 25, 50, 100]
 const selectedStep = ref(10)
 const activeJog = ref('')
 const recentJog = ref('')
+const shouldRenderContent = ref(props.open)
 let recentJogTimer: number | null = null
+let prewarmTimer: number | null = null
 
 const position = computed(() => {
   const [x = 0, y = 0, z = 0] = store.status.toolhead?.position ?? []
@@ -29,9 +31,23 @@ watch(
   (open) => {
     if (!open) {
       selectedStep.value = 10
+      return
     }
+
+    shouldRenderContent.value = true
   },
 )
+
+onMounted(() => {
+  if (shouldRenderContent.value) {
+    return
+  }
+
+  prewarmTimer = window.setTimeout(() => {
+    shouldRenderContent.value = true
+    prewarmTimer = null
+  }, 0)
+})
 
 const moveDisabled = computed(() => !store.isFullyHomed || store.motionCommandActive)
 
@@ -70,12 +86,17 @@ function clearRecentJog() {
 
 onBeforeUnmount(() => {
   clearRecentJog()
+
+  if (prewarmTimer !== null) {
+    window.clearTimeout(prewarmTimer)
+    prewarmTimer = null
+  }
 })
 </script>
 
 <template>
-  <div v-if="open" class="backdrop" @click.self="emit('close')">
-    <section class="panel">
+  <div v-show="open" class="backdrop" @click.self="emit('close')">
+    <section v-if="shouldRenderContent" class="panel">
       <header class="panel-header">
         <div>
           <p class="eyebrow">Move</p>
@@ -206,7 +227,7 @@ onBeforeUnmount(() => {
   border: 1px solid rgba(122, 140, 180, 0.22);
   border-radius: 1.5rem;
   background: linear-gradient(180deg, rgba(19, 24, 38, 0.98), rgba(10, 13, 22, 0.98));
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.4);
 }
 
 .panel-header,

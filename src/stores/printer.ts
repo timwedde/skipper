@@ -78,6 +78,7 @@ export const usePrinterStore = defineStore('printer', () => {
   let readyPollTimer: number | null = null
   let reconnectTimer: number | null = null
   let recentCommandTimer: number | null = null
+  let pendingFanPruneTimer: number | null = null
   let reconnectEnabled = true
   let activeFilename = ''
 
@@ -223,6 +224,10 @@ export const usePrinterStore = defineStore('printer', () => {
     const nextClient = new MoonrakerClient(nextProfile)
     nextClient.onNotification = handleNotification
     nextClient.onClose = () => {
+      if (client !== nextClient) {
+        return
+      }
+
       clearPendingFanCommands()
       isConnected.value = false
       if (reconnectEnabled) {
@@ -233,18 +238,31 @@ export const usePrinterStore = defineStore('printer', () => {
 
     try {
       accessInfo.value = await nextClient.getAccessInfo()
+      if (client !== nextClient) {
+        return
+      }
 
       if (nextProfile.authMode === 'password') {
         await nextClient.login()
+        if (client !== nextClient) {
+          return
+        }
       }
 
       await nextClient.connectWebSocket()
+      if (client !== nextClient) {
+        return
+      }
 
       isConnected.value = true
       isConnecting.value = false
 
       await refreshServerState()
     } catch (error) {
+      if (client !== nextClient) {
+        return
+      }
+
       isConnecting.value = false
       isConnected.value = false
       connectionError.value =
@@ -409,18 +427,26 @@ export const usePrinterStore = defineStore('printer', () => {
       return false
     }
 
-    if (activePrinterId.value !== printerId) {
+    const isSamePrinter = activePrinterId.value === printerId
+
+    if (isSamePrinter && (!autoConnect || isConnected.value || isConnecting.value)) {
+      return true
+    }
+
+    if (!isSamePrinter) {
       disconnect(false)
     }
 
     setActivePrinter(printerId)
 
     if (autoConnect && profile.value.host && !isConnected.value && !isConnecting.value) {
-      try {
-        await connect()
-      } catch {
-        return false
-      }
+      window.setTimeout(() => {
+        if (activePrinterId.value !== printerId || isConnected.value || isConnecting.value) {
+          return
+        }
+
+        void connect().catch(() => undefined)
+      }, 0)
     }
 
     return true
@@ -1100,7 +1126,6 @@ export const usePrinterStore = defineStore('printer', () => {
   }
 
   function getDisplayedFanSpeed(fanName: string) {
-    pruneExpiredPendingFanCommands()
     const pendingCommand = pendingFanCommands.value[fanName]
 
     if (pendingCommand) {
@@ -1111,7 +1136,6 @@ export const usePrinterStore = defineStore('printer', () => {
   }
 
   function isFanWritePending(fanName: string) {
-    pruneExpiredPendingFanCommands()
     return fanName in pendingFanCommands.value
   }
 
@@ -1130,6 +1154,7 @@ export const usePrinterStore = defineStore('printer', () => {
         expiresAt: requestedAt + FAN_WRITE_GRACE_MS,
       },
     }
+    schedulePendingFanCommandPrune()
   }
 
   function reconcilePendingFanCommands(changes: PrinterObjectMap, nextStatus: PrinterObjectMap) {
@@ -1172,9 +1197,15 @@ export const usePrinterStore = defineStore('printer', () => {
     const nextPendingFanCommands = { ...pendingFanCommands.value }
     delete nextPendingFanCommands[fanName]
     pendingFanCommands.value = nextPendingFanCommands
+    schedulePendingFanCommandPrune()
   }
 
   function clearPendingFanCommands() {
+    if (pendingFanPruneTimer !== null) {
+      window.clearTimeout(pendingFanPruneTimer)
+      pendingFanPruneTimer = null
+    }
+
     pendingFanCommands.value = {}
   }
 
@@ -1197,6 +1228,35 @@ export const usePrinterStore = defineStore('printer', () => {
     if (nextPendingFanCommands) {
       pendingFanCommands.value = nextPendingFanCommands
     }
+
+    schedulePendingFanCommandPrune()
+  }
+
+  function schedulePendingFanCommandPrune() {
+    if (pendingFanPruneTimer !== null) {
+      window.clearTimeout(pendingFanPruneTimer)
+      pendingFanPruneTimer = null
+    }
+
+    const nextExpiration = Object.values(pendingFanCommands.value).reduce<number | null>(
+      (currentMinimum, pendingCommand) =>
+        currentMinimum === null
+          ? pendingCommand.expiresAt
+          : Math.min(currentMinimum, pendingCommand.expiresAt),
+      null,
+    )
+
+    if (nextExpiration === null) {
+      return
+    }
+
+    pendingFanPruneTimer = window.setTimeout(
+      () => {
+        pendingFanPruneTimer = null
+        pruneExpiredPendingFanCommands()
+      },
+      Math.max(nextExpiration - Date.now(), 0),
+    )
   }
 
   function setRecentCommand(action: string, lingerMs: number) {
