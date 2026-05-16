@@ -17,6 +17,9 @@ import type {
   RegisteredPrinter,
   ServerInfo,
   TemperatureSample,
+  TemperatureSensorKind,
+  TemperatureSensorOverview,
+  TemperatureObjectStatus,
 } from '../types/moonraker'
 
 const STORAGE_KEY = 'skipper.printers'
@@ -207,6 +210,46 @@ export const usePrinterStore = defineStore('printer', () => {
   })
   const controllableFans = computed(() => getControllableFanNames(objectNames.value))
   const hasFan = computed(() => controllableFans.value.length > 0)
+  const temperatureSensors = computed<TemperatureSensorOverview[]>(() => {
+    const sensorKeys = new Set<string>()
+
+    for (const objectName of objectNames.value) {
+      if (isTemperatureObjectName(objectName)) {
+        sensorKeys.add(objectName)
+      }
+    }
+
+    for (const key of Object.keys(status.value)) {
+      if (isTemperatureObjectName(key)) {
+        sensorKeys.add(key)
+      }
+    }
+
+    for (const key of Object.keys(temperatureStore.value)) {
+      if (isTemperatureObjectName(key)) {
+        sensorKeys.add(key)
+      }
+    }
+
+    return [...sensorKeys].sort(compareTemperatureObjectNames).map((key) => {
+      const liveStatus = getTemperatureObjectStatus(status.value[key])
+      const storedStatus = temperatureStore.value[key]
+      const metadata = getTemperatureSensorMetadata(key)
+
+      return {
+        key,
+        label: metadata.label,
+        kind: metadata.kind,
+        current:
+          liveStatus?.temperature ?? getLatestTemperatureStoreNumber(storedStatus?.temperatures),
+        target: liveStatus?.target ?? getLatestTemperatureStoreNumber(storedStatus?.targets),
+        power: liveStatus?.power ?? getLatestTemperatureStoreNumber(storedStatus?.powers),
+        speed: liveStatus?.speed ?? getLatestTemperatureStoreNumber(storedStatus?.speeds),
+        series: temperatureSeries.value[key] ?? [],
+        isControllable: isControllableHeaterName(key),
+      }
+    })
+  })
   const motionCommandActive = computed(
     () => activeCommands.value.includes('home') || activeCommands.value.includes('z-tilt'),
   )
@@ -619,14 +662,20 @@ export const usePrinterStore = defineStore('printer', () => {
     status.value = nextStatus
     reconcilePendingFanCommands(changes, nextStatus)
 
-    const extruderTemp = nextStatus.extruder?.temperature
-    if (typeof extruderTemp === 'number' && latestEventTime.value !== null) {
-      pushTemperaturePoint('extruder', extruderTemp, latestEventTime.value)
+    if (latestEventTime.value === null) {
+      return
     }
 
-    const bedTemp = nextStatus.heater_bed?.temperature
-    if (typeof bedTemp === 'number' && latestEventTime.value !== null) {
-      pushTemperaturePoint('heater_bed', bedTemp, latestEventTime.value)
+    for (const key of Object.keys(changes)) {
+      if (!isTemperatureObjectName(key)) {
+        continue
+      }
+
+      const sensorStatus = getTemperatureObjectStatus(nextStatus[key])
+
+      if (typeof sensorStatus?.temperature === 'number') {
+        pushTemperaturePoint(key, sensorStatus.temperature, latestEventTime.value)
+      }
     }
   }
 
@@ -1337,6 +1386,7 @@ export const usePrinterStore = defineStore('printer', () => {
     hasBed,
     hasFan,
     controllableFans,
+    temperatureSensors,
     motionCommandActive,
     isFullyHomed,
     isZTiltComplete,
@@ -1382,9 +1432,11 @@ function buildSubscribedObjects(objectNames: string[]) {
     display_status: null,
     gcode_move: ['gcode_position'],
     toolhead: ['position', 'axis_minimum', 'axis_maximum', 'homed_axes', 'extruder'],
-    extruder: ['temperature', 'target', 'power', 'can_extrude'],
-    heater_bed: ['temperature', 'target', 'power'],
     idle_timeout: ['state', 'printing_time'],
+  }
+
+  for (const objectName of getTemperatureObjectNames(objectNames)) {
+    subscribedObjects[objectName] = getTemperatureSubscriptionFields(objectName)
   }
 
   if (objectNames.includes('z_tilt')) {
@@ -1396,6 +1448,118 @@ function buildSubscribedObjects(objectNames: string[]) {
   }
 
   return subscribedObjects
+}
+
+function getTemperatureObjectNames(objectNames: string[]) {
+  return objectNames.filter(isTemperatureObjectName)
+}
+
+function isTemperatureObjectName(objectName: string) {
+  return (
+    objectName === 'extruder' ||
+    objectName === 'heater_bed' ||
+    objectName.startsWith('temperature_sensor ') ||
+    objectName.startsWith('temperature_fan ') ||
+    objectName.startsWith('heater_generic ')
+  )
+}
+
+function isControllableHeaterName(objectName: string) {
+  return objectName === 'extruder' || objectName === 'heater_bed'
+}
+
+function getTemperatureSubscriptionFields(objectName: string) {
+  if (objectName === 'extruder') {
+    return ['temperature', 'target', 'power', 'can_extrude']
+  }
+
+  if (objectName === 'heater_bed') {
+    return ['temperature', 'target', 'power']
+  }
+
+  if (objectName.startsWith('temperature_fan ')) {
+    return ['temperature', 'target', 'power', 'speed']
+  }
+
+  if (objectName.startsWith('heater_generic ')) {
+    return ['temperature', 'target', 'power']
+  }
+
+  return ['temperature']
+}
+
+function getTemperatureObjectStatus(value: unknown) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return null
+  }
+
+  return value as TemperatureObjectStatus
+}
+
+function getTemperatureSensorMetadata(objectName: string): {
+  label: string
+  kind: TemperatureSensorKind
+} {
+  if (objectName === 'extruder') {
+    return { label: 'Extruder', kind: 'Hotend' }
+  }
+
+  if (objectName === 'heater_bed') {
+    return { label: 'Heated Bed', kind: 'Bed' }
+  }
+
+  if (objectName.startsWith('temperature_sensor ')) {
+    return {
+      label: formatTemperatureObjectLabel(objectName, 'temperature_sensor '),
+      kind: 'Sensor',
+    }
+  }
+
+  if (objectName.startsWith('temperature_fan ')) {
+    return {
+      label: formatTemperatureObjectLabel(objectName, 'temperature_fan '),
+      kind: 'Temperature fan',
+    }
+  }
+
+  return {
+    label: formatTemperatureObjectLabel(objectName, 'heater_generic '),
+    kind: 'Generic heater',
+  }
+}
+
+function compareTemperatureObjectNames(left: string, right: string) {
+  const priorityDifference =
+    getTemperatureObjectPriority(left) - getTemperatureObjectPriority(right)
+
+  if (priorityDifference !== 0) {
+    return priorityDifference
+  }
+
+  const leftLabel = getTemperatureSensorMetadata(left).label
+  const rightLabel = getTemperatureSensorMetadata(right).label
+  return leftLabel.localeCompare(rightLabel, undefined, { sensitivity: 'base' })
+}
+
+function getTemperatureObjectPriority(objectName: string) {
+  if (objectName === 'extruder') {
+    return 0
+  }
+
+  if (objectName === 'heater_bed') {
+    return 1
+  }
+
+  return 2
+}
+
+function formatTemperatureObjectLabel(objectName: string, prefix: string) {
+  const rawName = objectName.slice(prefix.length)
+  return rawName
+    .split(/[_-]+/g)
+    .filter(Boolean)
+    .map((segment) => segment.charAt(0).toUpperCase() + segment.slice(1))
+    .join(' ')
 }
 
 function getControllableFanNames(objectNames: string[]) {
@@ -1613,6 +1777,22 @@ function buildSeededTemperatureSeries(store: MoonrakerTemperatureStore, referenc
       return [key, trimTemperatureSamples(samples, referenceTime)]
     }),
   ) as Record<string, TemperatureSample[]>
+}
+
+function getLatestTemperatureStoreNumber(values?: Array<number | null>) {
+  if (!values?.length) {
+    return undefined
+  }
+
+  for (let index = values.length - 1; index >= 0; index -= 1) {
+    const value = values[index]
+
+    if (typeof value === 'number') {
+      return value
+    }
+  }
+
+  return undefined
 }
 
 function trimTemperatureSamples(samples: TemperatureSample[], referenceTime: number) {

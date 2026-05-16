@@ -12,6 +12,7 @@ import MobileHeatCard from '../components/MobileHeatCard.vue'
 import MovePanel from '../components/MovePanel.vue'
 import PrintControlBar from '../components/PrintControlBar.vue'
 import QuickActionGrid from '../components/QuickActionGrid.vue'
+import SensorOverviewCard from '../components/SensorOverviewCard.vue'
 import ShutdownPanel from '../components/ShutdownPanel.vue'
 import StatusHero from '../components/StatusHero.vue'
 import TemperatureCard from '../components/TemperatureCard.vue'
@@ -29,6 +30,7 @@ const activeHeater = ref<'extruder' | 'heater_bed' | null>(null)
 const isCoolingPanelOpen = ref(false)
 const isExtrudePanelOpen = ref(false)
 const isMovePanelOpen = ref(false)
+const isSensorOverviewOpen = ref(false)
 const isShutdownPanelOpen = ref(false)
 const isCancelPrintPanelOpen = ref(false)
 const heroThumbnailUrl = ref('')
@@ -51,6 +53,12 @@ const showHeroProgress = computed(() => store.isPrintControllable)
 const showPrintHelper = computed(
   () => store.serverInfo?.klippy_state === 'shutdown' || canClearPrintStats.value,
 )
+const sensorOverviewSensors = computed(() =>
+  store.temperatureSensors.filter(
+    (sensor) => sensor.key !== 'extruder' && sensor.key !== 'heater_bed',
+  ),
+)
+const showSensorOverview = computed(() => store.temperatureSensors.length > 0)
 const offlineMessage = computed(() =>
   store.connectionIssue?.kind === 'cors-or-network'
     ? 'Moonraker is not allowing requests from this Skipper domain. Open the printer settings to see the required CORS entry.'
@@ -144,6 +152,12 @@ watch(isCoolingPanelOpen, (open) => {
   }
 })
 
+watch(isSensorOverviewOpen, (open) => {
+  if (open) {
+    measureInteractionPhaseOnNextFrame('openSensorOverview', 'panel-visible', true)
+  }
+})
+
 function openConnectionPanel() {
   isConnectionPanelOpen.value = true
 }
@@ -180,6 +194,11 @@ function handleFirmwareRestart() {
 
 function handleClearPrintStats() {
   void store.clearPrintStats().catch(() => undefined)
+}
+
+function openSensorOverview() {
+  startInteractionMeasure('openSensorOverview')
+  isSensorOverviewOpen.value = true
 }
 
 function openHeaterPanel(heater: 'extruder' | 'heater_bed') {
@@ -494,7 +513,18 @@ function resolveRelativePath(basePath: string, relativePath: string) {
         :is-printing="store.isPrinting"
         :show-machine-card="!store.isPrintControllable"
         @action="handleAction"
-      />
+      >
+        <SensorOverviewCard
+          v-if="showSensorOverview"
+          :open="isSensorOverviewOpen"
+          :sensors="sensorOverviewSensors"
+          :total-count="sensorOverviewSensors.length"
+          :latest-event-time="store.latestEventTime"
+          :latest-event-received-at="store.latestEventReceivedAt"
+          @open="openSensorOverview"
+          @close="isSensorOverviewOpen = false"
+        />
+      </QuickActionGrid>
 
       <ConnectionPanel
         :open="isConnectionPanelOpen"

@@ -120,6 +120,8 @@ const visibleBaseActions = computed(() =>
       <strong>Fans</strong>
       <p>Print and Chamber Cooling</p>
     </button>
+
+    <slot />
   </section>
 </template>
 

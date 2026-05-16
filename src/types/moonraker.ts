@@ -62,6 +62,33 @@ export interface TemperatureSample {
   value: number
 }
 
+export interface TemperatureObjectStatus {
+  temperature?: number
+  target?: number
+  power?: number
+  speed?: number | null
+  can_extrude?: boolean
+}
+
+export type TemperatureSensorKind =
+  | 'Hotend'
+  | 'Bed'
+  | 'Sensor'
+  | 'Temperature fan'
+  | 'Generic heater'
+
+export interface TemperatureSensorOverview {
+  key: string
+  label: string
+  kind: TemperatureSensorKind
+  current?: number
+  target?: number
+  power?: number
+  speed?: number | null
+  series: TemperatureSample[]
+  isControllable: boolean
+}
+
 export interface FanStatus {
   speed?: number
   rpm?: number | null
@@ -188,17 +215,10 @@ export interface PrinterObjectMap {
     homed_axes?: string
     extruder?: string
   }
-  extruder?: {
-    temperature?: number
-    target?: number
-    power?: number
+  extruder?: TemperatureObjectStatus & {
     can_extrude?: boolean
   }
-  heater_bed?: {
-    temperature?: number
-    target?: number
-    power?: number
-  }
+  heater_bed?: TemperatureObjectStatus
   fan?: {
     speed?: number
     rpm?: number | null
