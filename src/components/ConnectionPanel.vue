@@ -165,14 +165,16 @@ function closePanel() {
           {{ formError }}
         </p>
 
-        <div v-if="showCorsHelp" class="cors-help" role="status">
-          <p>Skipper could not reach Moonraker from this domain.</p>
-          <p>If the printer address is correct, add this site to Moonraker’s CORS allowlist:</p>
+        <div v-if="showCorsHelp" class="cors-help" role="alert" aria-live="assertive">
+          <p><strong>Skipper could not reach Moonraker.</strong></p>
+          <p>
+            Allow local-network access in your browser. If the printer address is correct, add this
+            site to Moonraker’s CORS allowlist:
+          </p>
           <pre>
 [authorization]
 cors_domains:
-  {{ corsOrigin }}</pre
-          >
+  {{ corsOrigin }}</pre>
           <p>Restart Moonraker after saving the config, then try again.</p>
         </div>
 

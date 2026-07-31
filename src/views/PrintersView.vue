@@ -10,6 +10,7 @@ import {
   Plus,
   Printer,
   Thermometer,
+  TriangleAlert,
   Trash2,
 } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -18,7 +19,7 @@ import { useRoute, useRouter } from 'vue-router'
 import ConnectionPanel from '../components/ConnectionPanel.vue'
 import InstallPromptCard from '../components/InstallPromptCard.vue'
 import { useFullscreen } from '../composables/useFullscreen'
-import { MoonrakerClient } from '../services/moonraker'
+import { MoonrakerClient, MoonrakerError } from '../services/moonraker'
 import { usePrinterStore } from '../stores/printer'
 import type { ConnectionProfile, PrintMetadata, PrinterObjectMap } from '../types/moonraker'
 import { measureInteractionPhaseOnNextFrame, startInteractionMeasure } from '../utils/performance'
@@ -32,6 +33,7 @@ const isEditMode = ref(false)
 const isConnectionPanelOpen = ref(false)
 const editingPrinterId = ref<string | null>(null)
 const pendingRemovalPrinterId = ref<string | null>(null)
+const connectionIssuePrinterId = ref<string | null>(null)
 const overviewState = ref<Record<string, PrinterOverviewState>>({})
 let refreshTimer: number | null = null
 let scheduledRefreshFrame: number | null = null
@@ -39,6 +41,7 @@ let overviewRefreshGeneration = 0
 
 const OVERVIEW_PROBE_CONCURRENCY = 3
 const THUMBNAIL_PROBE_CONCURRENCY = 2
+const corsOrigin = window.location.origin
 
 const printerCards = computed(() =>
   store.printers.map((printer) => {
@@ -76,7 +79,9 @@ const printerCards = computed(() =>
         typeof liveState?.nozzleTemp === 'number' ? formatTemperature(liveState.nozzleTemp) : null,
       bedTemp: typeof liveState?.bedTemp === 'number' ? formatTemperature(liveState.bedTemp) : null,
       thumbnailUrl: liveState?.thumbnailUrl ?? '',
+      connectionIssue: liveState?.connectionIssue ?? null,
       canOpen: status.tone !== 'offline',
+      canInspectIssue: liveState?.connectionIssue === 'cors-or-network',
       active: isActive,
     }
   }),
@@ -119,8 +124,17 @@ onBeforeUnmount(() => {
   revokeOverviewThumbnailUrls(overviewState.value)
 })
 
-function openPrinter(printerId: string, canOpen: boolean) {
-  if (isEditMode.value || !canOpen) {
+function openPrinter(printerId: string, canOpen: boolean, canInspectIssue: boolean) {
+  if (isEditMode.value) {
+    return
+  }
+
+  if (canInspectIssue) {
+    connectionIssuePrinterId.value = printerId
+    return
+  }
+
+  if (!canOpen) {
     return
   }
 
@@ -171,6 +185,10 @@ function cancelRemoval() {
   pendingRemovalPrinterId.value = null
 }
 
+function closeConnectionIssue() {
+  connectionIssuePrinterId.value = null
+}
+
 async function confirmRemoval(printerId: string) {
   const { removed, removedWasActive } = store.removePrinter(printerId)
 
@@ -199,7 +217,20 @@ const pendingRemovalPrinterName = computed(() => {
   return printer?.profile.name || printer?.profile.host || 'this printer'
 })
 
+const connectionIssuePrinterName = computed(() => {
+  if (!connectionIssuePrinterId.value) {
+    return ''
+  }
+
+  const printer = store.printers.find((entry) => entry.id === connectionIssuePrinterId.value)
+  return printer?.profile.name || printer?.profile.host || 'this printer'
+})
+
 function getPrinterStatus(state: PrinterOverviewState | null) {
+  if (state?.connectionIssue === 'cors-or-network') {
+    return { label: 'Connection error', tone: 'error' }
+  }
+
   if (!state?.reachable) {
     return { label: 'Offline', tone: 'offline' }
   }
@@ -367,8 +398,15 @@ async function probePrinterStatus(profile: ConnectionProfile) {
       state: buildOverviewState(printerInfo.state, result.status, null),
       needsEnrichment: Boolean(filename),
     }
-  } catch {
-    return { state: buildOfflineState(), needsEnrichment: false }
+  } catch (error) {
+    return {
+      state: buildOfflineState(
+        error instanceof MoonrakerError && error.kind === 'cors-or-network'
+          ? 'cors-or-network'
+          : null,
+      ),
+      needsEnrichment: false,
+    }
   }
 }
 
@@ -469,6 +507,7 @@ async function enrichOverviewState(printerId: string, profile: ConnectionProfile
 function buildActivePrinterState(): PrinterOverviewState {
   return {
     reachable: true,
+    connectionIssue: null,
     klippyState: store.serverInfo?.klippy_state ?? 'ready',
     printState: store.printState,
     hasActivePrint: store.isPrinting || store.isPaused || store.isQueueStarting,
@@ -503,6 +542,7 @@ function buildOverviewState(
 
   return {
     reachable: true,
+    connectionIssue: null,
     klippyState,
     printState,
     hasActivePrint,
@@ -517,9 +557,10 @@ function buildOverviewState(
   }
 }
 
-function buildOfflineState(): PrinterOverviewState {
+function buildOfflineState(connectionIssue: PrinterConnectionIssue = null): PrinterOverviewState {
   return {
     reachable: false,
+    connectionIssue,
     klippyState: 'offline',
     printState: 'offline',
     hasActivePrint: false,
@@ -668,6 +709,7 @@ function formatTemperature(value: number | undefined) {
 
 type PrinterOverviewState = {
   reachable: boolean
+  connectionIssue: PrinterConnectionIssue
   klippyState: string
   printState: string
   hasActivePrint: boolean
@@ -680,6 +722,8 @@ type PrinterOverviewState = {
   thumbnailPath: string
   thumbnailUrl: string
 }
+
+type PrinterConnectionIssue = 'cors-or-network' | null
 </script>
 
 <template>
@@ -724,12 +768,19 @@ type PrinterOverviewState = {
         v-for="printer in printerCards"
         :key="printer.id"
         class="printer-card"
-        :class="[`tone-${printer.statusTone}`, { active: printer.active, editing: isEditMode }]"
-        @click="openPrinter(printer.id, printer.canOpen)"
-        @keydown.enter="openPrinter(printer.id, printer.canOpen)"
-        @keydown.space.prevent="openPrinter(printer.id, printer.canOpen)"
-        :tabindex="printer.canOpen ? 0 : -1"
-        :aria-disabled="!printer.canOpen"
+        :class="[
+          `tone-${printer.statusTone}`,
+          {
+            active: printer.active,
+            editing: isEditMode,
+            'connection-error': printer.canInspectIssue,
+          },
+        ]"
+        @click="openPrinter(printer.id, printer.canOpen, printer.canInspectIssue)"
+        @keydown.enter="openPrinter(printer.id, printer.canOpen, printer.canInspectIssue)"
+        @keydown.space.prevent="openPrinter(printer.id, printer.canOpen, printer.canInspectIssue)"
+        :tabindex="printer.canOpen || printer.canInspectIssue ? 0 : -1"
+        :aria-disabled="!printer.canOpen && !printer.canInspectIssue"
         role="button"
       >
         <div class="media-shell" :class="{ 'edit-surface': isEditMode }">
@@ -742,6 +793,12 @@ type PrinterOverviewState = {
           >
             <Pencil aria-hidden="true" />
           </button>
+
+          <TriangleAlert
+            v-else-if="printer.canInspectIssue"
+            class="connection-error-icon"
+            aria-hidden="true"
+          />
 
           <img
             v-else-if="printer.thumbnailUrl"
@@ -890,6 +947,36 @@ type PrinterOverviewState = {
             Remove
           </button>
         </div>
+      </section>
+    </div>
+
+    <div v-if="connectionIssuePrinterId" class="dialog-backdrop" @click.self="closeConnectionIssue">
+      <section
+        class="dialog connection-dialog"
+        role="alertdialog"
+        aria-labelledby="connection-error-title"
+      >
+        <header class="dialog-header">
+          <div>
+            <p class="eyebrow">Connection Error</p>
+            <h2 id="connection-error-title">Can’t reach {{ connectionIssuePrinterName }}</h2>
+          </div>
+          <button class="ghost-button" type="button" @click="closeConnectionIssue">Close</button>
+        </header>
+
+        <p class="dialog-copy">
+          The browser could not reach Moonraker. Check that the printer address is correct and allow
+          local-network access if your browser asks. If the printer is reachable, add this site to
+          Moonraker’s CORS allowlist:
+        </p>
+
+        <pre class="cors-config">
+[authorization]
+cors_domains:
+    {{ corsOrigin }}</pre>
+
+        <p class="dialog-copy">Keep existing entries, save the file, and restart Moonraker.</p>
+
       </section>
     </div>
   </div>
@@ -1194,6 +1281,35 @@ h1 {
   box-shadow: 0 0 18px currentColor;
 }
 
+.printer-card.connection-error {
+  border-color: rgba(255, 93, 104, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(255, 93, 104, 0.1);
+}
+
+.printer-card.connection-error:hover,
+.printer-card.connection-error:focus-visible {
+  border-color: rgba(255, 93, 104, 0.8);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 93, 104, 0.16),
+    0 12px 30px rgba(255, 93, 104, 0.1);
+}
+
+.connection-error .media-shell,
+.connection-error .card-rail {
+  color: #ff737c;
+  background: rgba(255, 93, 104, 0.12);
+}
+
+.connection-error .status-row {
+  color: #ff737c;
+}
+
+.connection-error-icon {
+  width: 2.2rem;
+  height: 2.2rem;
+  stroke-width: 1.8;
+}
+
 .tone-printing .status-row,
 .tone-printing .progress-value,
 .tone-printing .progress-fill {
@@ -1283,6 +1399,31 @@ h1 {
 .dialog-copy {
   margin: 1rem 0 0;
   color: #bbc4da;
+}
+
+.connection-dialog {
+  border-color: rgba(255, 93, 104, 0.35);
+}
+
+.connection-dialog .eyebrow {
+  color: #ff737c;
+}
+
+.cors-config {
+  margin: 1rem 0 0;
+  padding: 0.9rem;
+  overflow-x: auto;
+  border: 1px solid rgba(255, 93, 104, 0.22);
+  border-radius: 0.85rem;
+  background: rgba(3, 5, 10, 0.78);
+  color: #f5f7ff;
+  font:
+    0.82rem/1.5 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Monaco,
+    Consolas,
+    monospace;
 }
 
 .dialog-actions {
