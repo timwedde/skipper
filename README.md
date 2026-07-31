@@ -1,87 +1,62 @@
 # Skipper
 
-Skipper is a touch-friendly UI for Klipper-based printers using the Moonraker API.
+Skipper is a touch-friendly web interface for controlling Klipper-based 3D printers through the Moonraker API. It runs entirely in the browser and supports multiple printers, print and file management, temperature controls, movement, extrusion, and the G-code console.
 
-## PWA Support
+Use the hosted version at [timwedde.github.io/skipper](https://timwedde.github.io/skipper/).
 
-Skipper can be installed as a Progressive Web App. After the first successful load, the app shell is cached locally so the installed app can reopen without the Skipper web server being available.
+## Getting started
 
-Offline support has an important limit: printer control is still network-dependent. Moonraker HTTP and WebSocket requests are never served from cache, so each configured printer must still be reachable over the network for status, control, file access, and commands.
+Skipper connects directly from your browser to Moonraker. Your phone or computer must therefore be able to reach the printer, usually by being on the same local network.
 
-Use HTTPS in production, or `localhost` during development. Service workers and installability require a secure context.
+### 1. Allow Skipper in Moonraker
 
-## Setup
+Add the hosted site's origin to the existing `[authorization]` section in `moonraker.conf`:
 
-```sh
-bun install
+```ini
+[authorization]
+cors_domains:
+    https://timwedde.github.io
 ```
+
+Keep any existing `cors_domains` entries and add this one alongside them. Save the file and restart Moonraker.
+
+### 2. Connect your printer
+
+Open [Skipper](https://timwedde.github.io/skipper/) and enter:
+
+- **Name:** Any name you want to use for the printer.
+- **Host or IP:** The printer's local hostname or IP address, such as `printer.local` or `192.168.1.50`. Do not include `http://`.
+- **Port:** `7125` for a standard Moonraker installation.
+- **Authentication:** Select trusted/none, username and password, or API key to match your Moonraker configuration.
+- **Use HTTPS / WSS:** Enable this only if Moonraker is configured for TLS.
+
+Allow local-network access if your browser asks for permission, then save the printer. Printer details are stored in that browser, so another browser or device must be configured separately.
+
+Skipper is only the frontend: it does not relay traffic through a cloud server. The printer must remain reachable from the device running Skipper, including when using the installed app.
+
+## Install as an app
+
+Skipper is a Progressive Web App. Use your browser's **Install app** or **Add to Home Screen** action for a full-screen, app-like experience. The interface can reopen from its local cache, but printer controls still require a network connection to Moonraker.
 
 ## Development
 
+Requirements: Node.js 26 or newer and [Bun](https://bun.sh/).
+
 ```sh
+bun install
 bun dev
 ```
 
-## Production Build
-
-```sh
-bun run build
-```
-
-Set `VITE_BASE_PATH` when deploying below a domain subpath. The value must begin
-and end with `/`:
-
-```sh
-VITE_BASE_PATH=/skipper/ bun run build
-```
-
-## GitHub Pages
-
-The GitHub Actions workflow in `.github/workflows/deploy-pages.yml` builds and
-deploys `master` to:
-
-```text
-https://timwedde.github.io/skipper/
-```
-
-To enable it, open the repository on GitHub, go to **Settings → Pages**, and set
-**Source** to **GitHub Actions**. Push to `master` or run the workflow manually
-from the **Actions** tab. The workflow also creates `404.html` from the app shell
-so direct links to Vue routes work on GitHub Pages.
-
-For printers accessed from this hosted site, add its origin to Moonraker. The
-origin does not include `/skipper/`:
-
-```ini
-[authorization]
-cors_domains:
-  https://timwedde.github.io
-```
-
-Keep any existing `cors_domains` entries when adding this one, then restart
-Moonraker. The browser may ask for permission to access devices on the local
-network the first time it connects.
-
-## Moonraker CORS
-
-When Skipper is hosted on a public domain, each Moonraker instance must allow that origin:
-
-```ini
-[authorization]
-cors_domains:
-  https://skipper.com
-```
-
-If you already have other `cors_domains` entries, add Skipper's origin as another entry instead of replacing the section.
-
-Authentication does not bypass CORS; the browser must be allowed before login or API-key requests can complete.
-
-## Linting and Formatting
-
-```sh
-bun lint
-```
+Before submitting changes, run:
 
 ```sh
 bun format
+bun lint
+bun run build
+```
+
+Set `VITE_BASE_PATH` when building for a subpath such as GitHub Pages:
+
+```sh
+VITE_BASE_PATH=/skipper/ bun run build
 ```
