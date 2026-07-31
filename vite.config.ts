@@ -14,11 +14,7 @@ export default defineConfig({
     vue(),
     VitePWA({
       registerType: 'prompt',
-      includeAssets: [
-        'favicon.ico',
-        'favicon.png',
-        'apple-touch-icon.png',
-      ],
+      includeAssets: ['apple-touch-icon.png'],
       manifest: {
         name: 'Skipper',
         short_name: 'Skipper',
