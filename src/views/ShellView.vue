@@ -3,6 +3,7 @@ import { computed, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 
 import AppOfflineBanner from '../components/AppOfflineBanner.vue'
+import AppUpdateBanner from '../components/AppUpdateBanner.vue'
 import BottomNav from '../components/BottomNav.vue'
 import { usePrinterStore } from '../stores/printer'
 
@@ -49,6 +50,7 @@ watch(
       <AppOfflineBanner />
       <RouterView />
     </main>
+    <AppUpdateBanner :raised="isPrinterActive" />
     <BottomNav v-if="isPrinterActive" />
   </div>
 </template>

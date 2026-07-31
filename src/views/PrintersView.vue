@@ -976,7 +976,6 @@ cors_domains:
     {{ corsOrigin }}</pre>
 
         <p class="dialog-copy">Keep existing entries, save the file, and restart Moonraker.</p>
-
       </section>
     </div>
   </div>
